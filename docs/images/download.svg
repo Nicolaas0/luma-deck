@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="48" viewBox="0 0 232 48" role="img" aria-label="Download for Windows">
+  <style>.b{fill:#18181b}.t,.i{fill:#fafafa}@media (prefers-color-scheme:dark){.b{fill:#fafafa}.t,.i{fill:#18181b}}</style>
+  <rect class="b" width="232" height="48" rx="12"/>
+  <path class="i" d="M24 16.2l6.6-.9v7.9H24zM31.6 15.1L40 14v9.2h-8.4zM24 24.2h6.6v7.9l-6.6-.9zM31.6 24.2H40V33.400l-8.4-1.1z"/>
+  <text class="t" x="52" y="29.500" font-family="Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="600" textLength="158" lengthAdjust="spacingAndGlyphs">Download for Windows</text>
+</svg>

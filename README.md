@@ -1,52 +1,92 @@
 <div align="center">
 
-<img src="ui/logos/sudut.svg" width="72" alt="Luma logo">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/session-dark.webp">
+  <img src="docs/images/showcase.webp" alt="Luma in motion: a brief is typed, an agent reads, builds and tests, the hand-in is approved in the inbox, and the crew is shown" width="100%">
+</picture>
 
-# Luma
+<h1>Luma</h1>
 
 **Give coding work to a crew of AI agents. Watch them build. Approve what lands.**
 
-A desktop app for Windows that runs Claude and Gemini agents on your own computer.
+A desktop app that runs Claude and Gemini agents on your own computer.
 
-[**Download**](https://github.com/Nicolaas0/luma-deck/releases/latest) · [Install](#install) · [First steps](#first-steps) · [Full guide](docs/GUIDE.md)
+<a href="https://github.com/Nicolaas0/luma-deck/releases/latest"><img src="docs/images/download.svg" alt="Download for Windows" height="48"></a>
 
-<br>
-
-<img src="docs/images/session.webp" alt="A session in Luma: the list of sessions, an agent's work step by step, and the plan it follows" width="100%">
+[Install](#install) &nbsp;·&nbsp; [First steps](#first-steps) &nbsp;·&nbsp; [Full guide](docs/GUIDE.md)
 
 </div>
 
-## Why Luma
+<br>
 
-One agent in a terminal is easy to follow. Five are not. Luma puts them in one window, shows what each one is doing, and brings you every result, question and permission in a single inbox.
+## One agent is easy to follow. Five are not.
 
-- **A crew, not one chat.** Planner, builder, reviewer, researcher: each has its own model, prompt and permissions.
-- **One inbox for decisions.** Approve, ask for changes or reject. Your answer goes straight back into the session.
-- **Work you can check.** Each hand-in shows the diffs, what was tested and what was not done.
-- **Big work in phases.** A plan is split into parts that are each built and reviewed on their own.
-- **Cost in view.** See what each session, agent and project spends, and give a team a budget.
+Luma puts them in one window, shows what each one is doing, and brings you every result, question and permission in a single inbox.
 
-## A look inside
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-dark.webp">
+  <img src="docs/images/session-light.webp" alt="A session in Luma: the list of sessions, an agent's work step by step, and the plan it follows" width="100%">
+</picture>
 
-### Review inbox
+<br>
 
-The answer first, then the changes, the checks and whatever is still open.
+## You decide what lands
 
-<img src="docs/images/inbox.webp" alt="The review inbox: a hand-in with what changed, 14 passed tests, one item not done and a question to answer" width="100%">
+Every hand-in puts the answer first, then what changed, what was tested and what is still open. Approve it, ask for changes or reject it. Your answer goes straight back into the session.
 
-### Projects
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/inbox-dark.webp">
+  <img src="docs/images/inbox-light.webp" alt="The review inbox: a hand-in with what changed, 14 passed tests, one item not done and a question to answer" width="100%">
+</picture>
 
-What is running, who works here, the plan, the files and the cost, on one page.
+<br>
 
-<img src="docs/images/project.webp" alt="A project page: sessions at work, the crew, a site map, the plan's progress and recent files" width="100%">
+<table>
+<tr>
+<td width="50%" valign="top">
 
-### Crew
+### A crew, not one chat
 
-Give every agent a name, a focus, a model and a way of talking. No code needed.
+Planner, builder, reviewer, researcher. Give each a focus, a model and a voice. No code needed.
 
-<img src="docs/images/crew.webp" alt="The crew page: one agent's card with its focus, prompt, model and effort" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/crew-dark.webp">
+  <img src="docs/images/crew-light.webp" alt="The crew page: one agent's card with its focus, prompt, model and effort" width="100%">
+</picture>
 
-<sub>The pictures show an invented project.</sub>
+</td>
+<td width="50%" valign="top">
+
+### The whole project on one page
+
+What is running, who works here, the plan, the files and the cost.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.webp">
+  <img src="docs/images/project-light.webp" alt="A project page: sessions at work, the crew, a site map, the plan's progress and recent files" width="100%">
+</picture>
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Big work in phases
+
+A plan is split into parts. Each part is built and reviewed on its own.
+
+</td>
+<td valign="top">
+
+### Cost in view
+
+See what each session, agent and project spends, and give a team a budget.
+
+</td>
+</tr>
+</table>
+
+<sub>The film and the pictures show the real app with an invented project.</sub>
 
 ## Install
 
