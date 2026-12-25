@@ -2,7 +2,7 @@
 // models does their account offer. Saved in data/gemini.json. No token is ever read or saved: agy signs in.
 //
 // Google's terms allow an app to run the unmodified agy through ACP (clause 6, Dec 2026), but Google can still
-// suspend Antigravity access (see README, Gemini), so connecting needs the user's own yes to that risk, and
+// suspend Antigravity access (see docs/GUIDE.md, Gemini), so connecting needs the user's own yes to that risk, and
 // nothing here starts agy acp before it.
 import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';

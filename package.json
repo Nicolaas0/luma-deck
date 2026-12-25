@@ -1,6 +1,6 @@
 {
   "name": "luma-deck",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Local console for agentic programming: run Claude Agent SDK sessions with roles, monitor them live, and review their work in an inbox.",
@@ -17,7 +17,7 @@
     "stop": "node launcher/launch.js --stop"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.354",

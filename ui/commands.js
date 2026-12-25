@@ -126,13 +126,13 @@ Copy a whole "### BUG" block for each extra bug. Delete the ones you do not need
 [[what you will see when it is right]]
 
 ## Rules
-- Work in the folder Luma runs from (its package.json is named luma-deck). It runs from source with no build: ui/ is plain JS and CSS (scripts in ui/js/, loaded in order by ui/index.html; see README), server/ is Node, electron/ is the window. Add no dependencies.
+- Work in the folder Luma runs from (its package.json is named luma-deck). It runs from source with no build: ui/ is plain JS and CSS (scripts in ui/js/, loaded in order by ui/index.html; see docs/GUIDE.md), server/ is Node, electron/ is the window. Add no dependencies.
 - Before the first edit, run git status --short. If a file you are about to change already shows as changed, stop and ask the reviewer: another session may be working on it. Do not set files aside in a dated folder first: git keeps the last approved version.
 - After the reviewer approves, commit only the files you changed yourself (git add <those files>, then git commit -m "<short-name>: <one line>"). Never commit data/, never push, never reset --hard, rebase or --amend.
 - Smallest change that does it. Use the helpers, tokens and icons already there; do not restyle or refactor anything else.
 - This deck is running your session. Do not stop or restart it, and do not edit data/ by hand. To try the change, start a second copy: PORT=43xx AGENT_CONSOLE_DATA=<temp folder> node server/index.js, then open that port.
 - Check: node --check on every changed .js file, then the one real flow you changed in the second copy; screenshot what changed (one wide shot; dark only if a colour changed). Keep every check under about 2 minutes.
-- When behaviour changes, update README.md in the same change.
+- When behaviour changes, update docs/GUIDE.md in the same change (README.md only when installing or the first steps change).
 
 ## Hand-in
 - List every changed file in changes.
