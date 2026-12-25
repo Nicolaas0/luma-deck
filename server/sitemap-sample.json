@@ -1,0 +1,301 @@
+{
+  "v": 1,
+  "id": "sample-helpdesk",
+  "site": "Helpdesk sample",
+  "source": "hand-made sample",
+  "scannedAt": 1797566520000,
+  "sample": true,
+  "lanes": [
+    { "id": "account", "name": "Account" },
+    { "id": "daily", "name": "Daily work" },
+    { "id": "tickets", "name": "Tickets" },
+    { "id": "people", "name": "Admin · People" },
+    { "id": "reminders", "name": "Admin · Reminders" }
+  ],
+  "pages": [
+    {
+      "id": "set-password", "title": "Set password", "route": "#/set-password", "kind": "form", "lane": "account", "src": "seen",
+      "purpose": { "text": "Orang yang baru diundang memasang password sendiri lewat link undangan, lalu diarahkan ke Sign in.", "src": "guessed" },
+      "forms": [{
+        "name": "set-password", "submit": { "text": "menyimpan password Person, lalu redirect ke Sign in", "src": "guessed" },
+        "fields": [
+          { "label": "New password", "name": "pw", "type": "password", "required": true, "rule": "minimal 8 karakter", "to": "Person.password", "src": "seen" },
+          { "label": "Repeat password", "name": "pw2", "type": "password", "required": true, "rule": "harus sama dengan New password", "src": "seen" }
+        ]
+      }],
+      "actions": [{ "label": "Set password", "to": "sign-in", "effect": "redirect setelah berhasil", "src": "seen" }],
+      "data": [{ "entity": "Person", "mode": "write", "cols": ["password"], "src": "guessed" }],
+      "notes": [{ "text": "Link undangan membawa token di URL. Halaman ini tidak muncul di menu, hanya dari email undangan.", "src": "guessed" }],
+      "findings": [{ "title": "Link undangan kedaluwarsa tidak punya pesan.", "text": "Token lama tetap menampilkan form, error baru muncul setelah submit.", "src": "guessed" }]
+    },
+    {
+      "id": "sign-in", "title": "Sign in", "route": "#/login", "kind": "login", "lane": "account", "entry": true, "src": "seen",
+      "purpose": { "text": "Pintu masuk Helpdesk. Email kantor dan password, lalu ke Dashboard.", "src": "seen" },
+      "forms": [{
+        "name": "login", "submit": { "text": "cek Person aktif, lalu redirect ke Dashboard", "src": "guessed" },
+        "fields": [
+          { "label": "Work email", "name": "email", "type": "email", "required": true, "to": "Person.email", "src": "seen" },
+          { "label": "Password", "name": "password", "type": "password", "required": true, "to": "Person.password", "src": "seen" }
+        ]
+      }],
+      "actions": [{ "label": "Sign in", "to": "dashboard", "effect": "redirect", "src": "seen" }],
+      "data": [{ "entity": "Person", "mode": "read", "cols": ["email", "status"], "src": "seen" }],
+      "notes": [{ "text": "Prototype menerima login apa saja yang terdaftar di data demo. Belum ada lupa password.", "src": "seen" }]
+    },
+    {
+      "id": "dashboard", "title": "Dashboard", "route": "#/dashboard", "kind": "dashboard", "lane": "daily", "src": "seen",
+      "purpose": { "text": "Ringkasan pagi untuk owner: ticket terbuka, reminder yang berbunyi, dan pintu ke chat.", "src": "guessed" },
+      "actions": [
+        { "label": "Open ticket", "to": "tickets", "src": "seen" },
+        { "label": "Ask support", "to": "chat", "src": "seen" }
+      ],
+      "data": [
+        { "entity": "Ticket", "mode": "read", "cols": ["title", "status", "severity"], "src": "seen" },
+        { "entity": "Reminder", "mode": "read", "cols": ["name", "last_fired"], "src": "seen" }
+      ],
+      "notes": [{ "text": "Isi kartu diambil dari data demo di data-dashboard.js, bukan dari CRM.", "src": "seen" }]
+    },
+    {
+      "id": "inbox", "title": "Inbox", "route": "#/inbox", "kind": "list", "lane": "daily", "src": "seen",
+      "purpose": { "text": "Semua yang menunggu jawaban owner: ticket baru dan percakapan Helpdesk.", "src": "guessed" },
+      "actions": [
+        { "label": "Open", "to": "ticket", "src": "seen" },
+        { "label": "Reply", "to": "chat", "src": "seen" }
+      ],
+      "data": [
+        { "entity": "Ticket", "mode": "read", "cols": ["title", "status"], "src": "seen" },
+        { "entity": "ChatThread", "mode": "read", "cols": ["title", "updated_at"], "src": "seen" }
+      ]
+    },
+    {
+      "id": "chat", "title": "Chat", "route": "#/chat/:sid", "kind": "chat", "lane": "daily", "src": "seen",
+      "purpose": { "text": "Tanya jawab dengan Helpdesk tentang data bisnis. Jawaban bisa berisi chart.", "src": "seen" },
+      "forms": [{
+        "name": "composer", "submit": { "text": "menambah pesan ke ChatThread", "src": "seen" },
+        "fields": [{ "label": "Message", "name": "q", "type": "textarea", "required": true, "to": "ChatThread.messages", "src": "seen" }]
+      }],
+      "data": [
+        { "entity": "ChatThread", "mode": "write", "cols": ["messages", "updated_at"], "src": "seen" },
+        { "entity": "Ticket", "mode": "read", "cols": ["title"], "src": "guessed" }
+      ],
+      "api": [{ "text": "POST /api/chat", "src": "guessed" }]
+    },
+    {
+      "id": "tickets", "title": "Tickets", "route": "#/tickets", "kind": "list", "lane": "tickets", "src": "seen",
+      "purpose": { "text": "Daftar ticket dengan filter status dan severity.", "src": "seen" },
+      "forms": [{
+        "name": "filter", "submit": { "text": "menyaring daftar, tidak menyimpan apa pun", "src": "seen" },
+        "fields": [{ "label": "Status", "name": "status", "type": "select", "required": false, "options": ["Open", "Waiting", "Closed"], "src": "seen" }]
+      }],
+      "actions": [{ "label": "Open", "to": "ticket", "src": "seen" }],
+      "data": [{ "entity": "Ticket", "mode": "read", "cols": ["title", "status", "severity", "owner"], "src": "seen" }]
+    },
+    {
+      "id": "ticket", "title": "Ticket detail", "route": "#/tickets/:id", "kind": "detail", "lane": "tickets", "src": "seen",
+      "purpose": { "text": "Satu ticket: kronologi, siapa pemiliknya, dan tombol untuk menutup.", "src": "seen" },
+      "actions": [
+        { "label": "Close ticket", "effect": "status jadi Closed", "src": "seen" },
+        { "label": "Discuss in chat", "to": "chat", "src": "guessed" },
+        { "label": "Open reminder", "to": "reminder", "src": "guessed" }
+      ],
+      "data": [
+        { "entity": "Ticket", "mode": "write", "cols": ["status", "owner", "closed_at"], "src": "seen" },
+        { "entity": "Reminder", "mode": "read", "cols": ["name"], "src": "guessed" }
+      ]
+    },
+    {
+      "id": "people", "title": "People and access", "route": "#/admin", "kind": "list", "lane": "people", "src": "seen",
+      "purpose": { "text": "Admin melihat siapa saja yang boleh masuk Helpdesk dan role masing-masing.", "src": "seen" },
+      "forms": [{
+        "name": "filter", "submit": { "text": "menyaring daftar", "src": "seen" },
+        "fields": [{ "label": "Role", "name": "role", "type": "select", "required": false, "options": ["All", "Approver", "Member", "Viewer"], "src": "seen" }]
+      }],
+      "actions": [
+        { "label": "Add a person", "to": "add-person", "src": "seen" },
+        { "label": "Open", "to": "person", "src": "seen" }
+      ],
+      "data": [
+        { "entity": "Person", "mode": "read", "cols": ["name", "email", "role", "status"], "src": "seen" },
+        { "entity": "Role", "mode": "read", "cols": ["name"], "src": "seen" }
+      ]
+    },
+    {
+      "id": "add-person", "title": "Add a person", "route": "#/admin/new", "kind": "form", "lane": "people", "src": "seen",
+      "purpose": { "text": "Admin mengundang orang baru ke Helpdesk: nama, email kantor dan role. Helpdesk mengirim link undangan, orang itu memasang password sendiri.", "src": "guessed" },
+      "forms": [{
+        "name": "a-form", "submit": { "text": "membuat Person baru, lalu kembali ke People", "src": "seen" },
+        "fields": [
+          { "label": "Full name", "name": "a-name", "type": "text", "required": true, "to": "Person.name", "src": "seen" },
+          { "label": "Work email", "name": "a-mail", "type": "email", "required": true, "rule": "harus berakhiran @example.com", "to": "Person.email", "src": "seen" },
+          { "label": "Role", "name": "role", "type": "radio", "required": true, "options": ["Approver", "Member", "Viewer", "Sales supervisor", "Finance auditor"], "to": "Person.role", "src": "guessed" },
+          { "label": "Helpdesk admin", "name": "admin", "type": "checkbox", "required": null, "to": "Person.is_admin", "src": "guessed" },
+          { "label": "CRM login", "name": "a-crm", "type": "text", "required": false, "to": "Person.crm_login", "src": "guessed" }
+        ]
+      }],
+      "actions": [
+        { "label": "Send invite", "to": "people", "effect": "submit, Person baru berstatus invited", "src": "seen" },
+        { "label": "Cancel", "to": "people", "src": "seen" },
+        { "label": "Open the new person", "to": "person", "src": "guessed" }
+      ],
+      "data": [
+        { "entity": "Person", "mode": "write", "cols": ["name", "email", "role", "is_admin", "crm_login"], "src": "seen" },
+        { "entity": "Role", "mode": "read", "cols": ["name"], "src": "seen" }
+      ],
+      "api": [{ "text": "POST /api/people", "src": "guessed" }],
+      "notes": [
+        { "text": "Role menentukan menu yang tampil setelah login. Mengubah daftar role berarti mengubah People and access dan Person detail juga.", "src": "guessed" },
+        { "text": "Di prototype data disimpan di localStorage helpdesk-admin, belum ke server.", "src": "seen" }
+      ],
+      "findings": [{ "title": "Pesan error Work email tidak terhubung ke field.", "text": "Screen reader tidak membacakannya (aria-describedby kosong).", "src": "seen" }]
+    },
+    {
+      "id": "person", "title": "Person detail", "route": "#/admin/people/:id", "kind": "detail", "lane": "people", "src": "guessed",
+      "purpose": { "text": "Mengubah role, akses admin, login CRM, atau mematikan akses satu orang.", "src": "guessed" },
+      "forms": [{
+        "name": "p-form", "submit": { "text": "menyimpan perubahan Person", "src": "guessed" },
+        "fields": [
+          { "label": "Role", "name": "role", "type": "select", "required": true, "to": "Person.role", "src": "guessed" },
+          { "label": "Helpdesk admin", "name": "admin", "type": "checkbox", "required": null, "to": "Person.is_admin", "src": "guessed" },
+          { "label": "CRM login", "name": "crm", "type": "text", "required": false, "to": "Person.crm_login", "src": "guessed" },
+          { "label": "Access", "name": "status", "type": "select", "required": true, "options": ["Active", "Invited", "Off"], "to": "Person.status", "src": "guessed" }
+        ]
+      }],
+      "actions": [{ "label": "Back to People", "to": "people", "src": "guessed" }],
+      "data": [
+        { "entity": "Person", "mode": "write", "cols": ["role", "is_admin", "crm_login", "status"], "src": "guessed" },
+        { "entity": "Role", "mode": "read", "cols": ["name"], "src": "guessed" }
+      ],
+      "notes": [{ "text": "Halaman ini ditebak dari tombol Open di People and access; route-nya belum terlihat dibuka saat scan.", "src": "guessed" }]
+    },
+    {
+      "id": "reminders", "title": "Reminders", "route": "#/reminders", "kind": "list", "lane": "reminders", "src": "seen",
+      "purpose": { "text": "Daftar pengawas otomatis: aturan yang memantau data CRM dan membuat ticket kalau ada yang janggal.", "src": "seen" },
+      "actions": [
+        { "label": "New reminder", "to": "new-reminder", "src": "seen" },
+        { "label": "Open", "to": "reminder", "src": "seen" }
+      ],
+      "data": [{ "entity": "Reminder", "mode": "read", "cols": ["name", "status", "last_fired"], "src": "seen" }]
+    },
+    {
+      "id": "new-reminder", "title": "New reminder", "route": "#/reminders/new", "kind": "wizard", "lane": "reminders", "src": "seen",
+      "purpose": { "text": "Wizard enam langkah untuk membuat reminder: apa yang dipantau, batasnya, siapa yang diberi tahu.", "src": "seen" },
+      "forms": [{
+        "name": "wizard", "submit": { "text": "membuat Reminder, lalu membuka detailnya", "src": "seen" },
+        "fields": [
+          { "label": "Name", "name": "name", "type": "text", "required": true, "to": "Reminder.name", "src": "seen" },
+          { "label": "Watch table", "name": "table", "type": "select", "required": true, "to": "Reminder.table", "src": "seen" },
+          { "label": "Condition", "name": "cond", "type": "text", "required": true, "to": "Reminder.condition", "src": "seen" },
+          { "label": "Check every", "name": "every", "type": "select", "required": true, "options": ["Hour", "Day", "Week"], "to": "Reminder.schedule", "src": "seen" },
+          { "label": "Audience", "name": "aud", "type": "multi-select", "required": false, "to": "Reminder.audience", "src": "seen" },
+          { "label": "Severity", "name": "sev", "type": "radio", "required": true, "options": ["Low", "Medium", "High"], "to": "Reminder.severity", "src": "seen" }
+        ]
+      }],
+      "data": [
+        { "entity": "Reminder", "mode": "write", "cols": ["name", "table", "condition", "schedule", "audience", "severity"], "src": "seen" },
+        { "entity": "Person", "mode": "read", "cols": ["name"], "src": "guessed" }
+      ],
+      "notes": [{ "text": "Audience diisi dari daftar Person, jadi menghapus orang bisa meninggalkan reminder tanpa penerima.", "src": "guessed" }]
+    },
+    {
+      "id": "reminder", "title": "Reminder detail", "route": "#/reminders/:id", "kind": "detail", "lane": "reminders", "src": "seen",
+      "purpose": { "text": "Satu reminder: aturannya, kapan terakhir berbunyi, dan ticket yang dibuatnya.", "src": "seen" },
+      "actions": [
+        { "label": "Pause", "effect": "status jadi paused", "src": "seen" },
+        { "label": "History", "to": "reminder-history", "src": "seen" }
+      ],
+      "data": [
+        { "entity": "Reminder", "mode": "write", "cols": ["status"], "src": "seen" },
+        { "entity": "Ticket", "mode": "read", "cols": ["title", "status"], "src": "seen" }
+      ],
+      "findings": [{ "title": "Link History mengarah ke halaman yang tidak ada.", "text": "#/reminders/:id/history tidak punya route di prototype.", "src": "seen" }]
+    },
+    {
+      "id": "reminder-history", "title": "History", "route": "#/reminders/:id/history", "kind": "missing", "lane": "reminders", "src": "seen"
+    }
+  ],
+  "links": [
+    { "from": "set-password", "to": "sign-in", "kind": "redirect", "src": "seen" },
+    { "from": "sign-in", "to": "dashboard", "kind": "redirect", "src": "seen" },
+    { "from": "dashboard", "to": "inbox", "kind": "menu", "src": "seen" },
+    { "from": "dashboard", "to": "tickets", "kind": "nav", "src": "seen" },
+    { "from": "dashboard", "to": "chat", "kind": "nav", "src": "seen" },
+    { "from": "dashboard", "to": "people", "kind": "menu", "src": "seen" },
+    { "from": "dashboard", "to": "reminders", "kind": "menu", "src": "seen" },
+    { "from": "inbox", "to": "ticket", "kind": "nav", "src": "seen" },
+    { "from": "inbox", "to": "chat", "kind": "nav", "src": "seen" },
+    { "from": "tickets", "to": "ticket", "kind": "nav", "src": "seen" },
+    { "from": "ticket", "to": "chat", "kind": "nav", "src": "guessed" },
+    { "from": "ticket", "to": "reminder", "kind": "nav", "src": "guessed" },
+    { "from": "people", "to": "add-person", "kind": "nav", "src": "seen" },
+    { "from": "add-person", "to": "people", "kind": "submit", "src": "seen" },
+    { "from": "people", "to": "person", "kind": "nav", "src": "seen" },
+    { "from": "add-person", "to": "person", "kind": "nav", "src": "guessed" },
+    { "from": "reminders", "to": "new-reminder", "kind": "nav", "src": "seen" },
+    { "from": "new-reminder", "to": "reminder", "kind": "submit", "src": "seen" },
+    { "from": "reminders", "to": "reminder", "kind": "nav", "src": "seen" },
+    { "from": "reminder", "to": "reminder-history", "kind": "nav", "src": "seen" }
+  ],
+  "entities": [
+    {
+      "name": "Person", "purpose": { "text": "Satu orang yang boleh masuk Helpdesk, dengan role dan login CRM-nya.", "src": "guessed" },
+      "columns": [
+        { "name": "name", "type": "text", "src": "seen" },
+        { "name": "email", "type": "email · unique", "src": "seen" },
+        { "name": "role", "type": "→ Role", "src": "seen" },
+        { "name": "is_admin", "type": "bool", "src": "guessed" },
+        { "name": "crm_login", "type": "text", "src": "guessed" },
+        { "name": "status", "type": "active · invited · off", "src": "seen" },
+        { "name": "password", "type": "hash", "src": "guessed" }
+      ],
+      "stores": [{ "text": "localStorage helpdesk-admin", "src": "seen" }, { "text": "POST /api/people", "src": "guessed" }]
+    },
+    {
+      "name": "Role", "purpose": { "text": "Kumpulan hak akses: menu apa yang tampil dan boleh approve atau tidak.", "src": "guessed" },
+      "columns": [
+        { "name": "name", "type": "text", "src": "seen" },
+        { "name": "label", "type": "text", "src": "seen" },
+        { "name": "can_approve", "type": "bool", "src": "guessed" },
+        { "name": "can_admin", "type": "bool", "src": "guessed" },
+        { "name": "menus", "type": "list", "src": "guessed" }
+      ],
+      "stores": [{ "text": "data-access.js (tetap di kode)", "src": "seen" }]
+    },
+    {
+      "name": "Ticket", "purpose": { "text": "Satu hal janggal yang perlu ditangani, dibuat oleh reminder atau oleh Helpdesk.", "src": "seen" },
+      "columns": [
+        { "name": "title", "type": "text", "src": "seen" },
+        { "name": "status", "type": "open · waiting · closed", "src": "seen" },
+        { "name": "severity", "type": "low · medium · high", "src": "seen" },
+        { "name": "owner", "type": "→ Person", "src": "seen" },
+        { "name": "reminder", "type": "→ Reminder", "src": "guessed" },
+        { "name": "opened_at", "type": "date", "src": "seen" },
+        { "name": "closed_at", "type": "date", "src": "seen" }
+      ],
+      "stores": [{ "text": "data-findings.js (data demo)", "src": "seen" }]
+    },
+    {
+      "name": "Reminder", "purpose": { "text": "Aturan pantau otomatis atas satu tabel CRM.", "src": "seen" },
+      "columns": [
+        { "name": "name", "type": "text", "src": "seen" },
+        { "name": "table", "type": "CRM model", "src": "seen" },
+        { "name": "condition", "type": "text", "src": "seen" },
+        { "name": "schedule", "type": "hour · day · week", "src": "seen" },
+        { "name": "audience", "type": "→ Person, many", "src": "seen" },
+        { "name": "severity", "type": "low · medium · high", "src": "seen" },
+        { "name": "status", "type": "active · paused", "src": "seen" },
+        { "name": "last_fired", "type": "date", "src": "seen" }
+      ],
+      "stores": [{ "text": "data-reminders.js (data demo)", "src": "seen" }]
+    },
+    {
+      "name": "ChatThread", "purpose": { "text": "Satu percakapan dengan Helpdesk.", "src": "seen" },
+      "columns": [
+        { "name": "title", "type": "text", "src": "seen" },
+        { "name": "messages", "type": "list", "src": "seen" },
+        { "name": "updated_at", "type": "date", "src": "seen" },
+        { "name": "ticket", "type": "→ Ticket", "src": "guessed" }
+      ],
+      "stores": [{ "text": "data-chat.js (data demo)", "src": "seen" }]
+    }
+  ]
+}

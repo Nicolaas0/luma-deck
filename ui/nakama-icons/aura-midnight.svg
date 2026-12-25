@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Midnight">
+<title>Midnight</title>
+<defs>
+<clipPath id="midnight-tile"><rect width="48" height="48" rx="12"/></clipPath>
+<filter id="midnight-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+<radialGradient id="midnight-sheen" cx=".3" cy=".22" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<g clip-path="url(#midnight-tile)">
+<rect width="48" height="48" fill="#0f1c4d"/>
+<g filter="url(#midnight-blur)"><circle cx="40" cy="36" r="20" fill="#3a7bd5"/><circle cx="8" cy="44" r="14" fill="#9d50bb"/><circle cx="36" cy="4" r="10" fill="#9d50bb" opacity=".7"/></g>
+<rect width="48" height="48" fill="url(#midnight-sheen)"/>
+</g>
+<rect x=".5" y=".5" width="47" height="47" rx="11.5" fill="none" stroke="#000" stroke-opacity=".1"/>
+<rect x="1.5" y="1.5" width="45" height="45" rx="10.5" fill="none" stroke="#fff" stroke-opacity=".25"/>
+</svg>

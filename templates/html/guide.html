@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>HTML template design guide</title>
+<style>
+/* Luma house HTML style: compact soft panels, Notion-like colour and lines. Tokens first, components use tokens only.
+   If you change this block, change it in template.html AND guide.html (byte-identical), then run: node check-style.cjs */
+:root {
+  color-scheme: light;
+  /* colour: canvas, panels, surfaces, lines (warm Notion greys) */
+  --canvas: #F7F7F5;           /* page background behind the panels */
+  --page: #FFFFFF;             /* panels and floating tiles */
+  --surface: #F5F5F3;          /* cards, callouts, code inside a panel */
+  --line: #EAEAE8;
+  /* colour: text */
+  --ink: #37352F;
+  --ink-2: #55534E;            /* lead and card text */
+  --muted: #6E6D69;
+  --faint: #91908C;            /* marks only (hollow dots, sparklines), never text */
+  /* colour: accent (Notion blue). --accent for fills and marks. --accent-text for links, buttons, blue text. */
+  --accent: #2383E2;
+  --accent-text: #1A6DBF;
+  --accent-on: #FFFFFF;        /* text on a solid --accent-text fill */
+  --accent-tint: #E7F3F8;      /* pill, hot card */
+  --ring: #C9E0F5;
+  /* colour: status. Mark colour (dot, icon) + tint (background). Text on a tint stays --ink. */
+  --done: #448361;   --done-tint: #EDF3EC;
+  --amber: #B07A1A;  --amber-tint: #FBF3DB;
+  --risk: #D44C47;   --risk-tint: #FDEBEC;
+  /* colour: chart series, fixed order (Apple system hues; checked for colour blindness) */
+  --c1: #007AFF; --c2: #FF9500; --c3: #30B0C7; --c4: #FF2D55; --c5: #AF52DE; --c6: #34C759;
+  /* type */
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, monospace;
+  /* spacing, radius, depth, motion */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+  --radius: 6px;               /* cards, callouts, code, buttons */
+  --radius-lg: 12px;           /* panels, floating tiles, dialog */
+  --radius-pill: 999px;
+  --shadow: 0 0 0 1px rgb(15 15 15 / 0.05), 0 2px 4px rgb(15 15 15 / 0.04);
+  --shadow-pop: 0 0 0 1px rgb(15 15 15 / 0.05), 0 3px 6px rgb(15 15 15 / 0.10), 0 9px 24px rgb(15 15 15 / 0.20);
+  --measure: 760px;
+  --motion: 200ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
+    --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
+    --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
+    --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
+    --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
+  }
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
+  --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
+  --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
+  --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
+  --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
+}
+
+/* base: grey canvas, every top-level section is a white panel */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.6 var(--font); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+.doc { max-width: var(--measure); margin: 0 auto; padding: var(--s6) var(--s5) var(--s7); }
+.doc > section { background: var(--page); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--s5) calc(var(--s5) + var(--s1)); margin: var(--s3) 0; }
+.doc > section > :first-child { margin-top: 0; }
+.doc > section > :last-child { margin-bottom: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--ink); }
+strong, b { font-weight: 600; }
+
+/* header, lead, headings: semibold, tight */
+.doc-head { margin-bottom: var(--s4); }
+h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 var(--s3); }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: var(--s6) 0 var(--s3); }
+h2 .n { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+h3 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: var(--s5) 0 var(--s2); }
+.meta, figcaption, .small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.lead { font-size: 18px; line-height: 1.55; color: var(--ink-2); margin: 0 0 var(--s5); }
+
+/* prose */
+p { margin: 0 0 var(--s3); }
+ul, ol { margin: 0 0 var(--s3); padding-left: var(--s5); }
+li { margin: var(--s1) 0; }
+blockquote { margin: var(--s4) 0; padding: 0 0 0 var(--s4); border-left: 3px solid var(--ink); }
+blockquote p:last-child { margin-bottom: 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: var(--s5) 0; }
+
+/* code */
+code { font-family: var(--mono); font-size: 0.85em; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0.15em 0.4em; border-radius: 4px; }
+pre { background: var(--surface); border-radius: var(--radius); padding: var(--s3) var(--s4); margin: var(--s3) 0; overflow-x: auto; font: 13px/1.55 var(--mono); }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* table: wrap it so it scrolls inside its own box */
+.table-wrap { overflow-x: auto; margin: var(--s3) 0; }
+table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-size: 12px; font-weight: 500; }
+tr:last-child td { border-bottom: 0; }
+.num { text-align: right; }
+
+/* callouts: note, risk, decision (Notion-style tinted blocks) */
+.callout { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s3) 0; }
+.callout.risk { background: var(--risk-tint); }
+.callout.decision { background: var(--amber-tint); }
+.callout > svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
+.callout.risk > svg { color: var(--risk); }
+.callout.decision > svg { color: var(--amber); }
+.callout p { margin: 0; }
+
+/* options with one recommended */
+.options { list-style: none; padding: 0; margin: var(--s3) 0; }
+.option { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s2) 0; }
+.option::before { content: ""; flex: none; width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; border: 2px solid var(--faint); }
+.option.recommended { background: var(--page); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.option.recommended::before { background: var(--accent); border-color: var(--accent); }
+.option p { margin: 0; }
+.option .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 600; }
+
+/* timeline / steps */
+.steps { list-style: none; padding: 0; margin: var(--s4) 0; }
+.steps li { position: relative; margin: 0; padding: 0 0 var(--s4) 32px; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); background: var(--page); }
+.steps li::after { content: ""; position: absolute; left: 6px; top: 24px; bottom: 4px; width: 2px; background: var(--line); }
+.steps li:last-child::after { display: none; }
+.steps li.done::before { background: var(--accent); border-color: var(--accent); }
+.steps li.done::after { background: var(--accent); }
+.steps li.current::before { background: var(--accent); border-color: var(--accent); outline: 4px solid var(--ring); }
+.steps p { margin: 0; }
+.steps .when { color: var(--muted); font-size: 13px; }
+
+/* dialogue: question right, answer left */
+.dialogue { display: flex; flex-direction: column; gap: var(--s3); margin: var(--s4) 0; }
+.dialogue .who { margin: 0; color: var(--muted); font-size: 13px; }
+.dialogue .q { align-self: flex-end; max-width: 85%; background: var(--surface); border-radius: var(--radius-lg); padding: var(--s3) var(--s4); }
+.dialogue .q p:last-child, .dialogue .a p:last-child { margin-bottom: 0; }
+.dialogue .a { display: flex; gap: var(--s3); }
+.dialogue .a::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; background: var(--accent); }
+
+/* figure */
+figure { margin: var(--s5) 0; }
+figure > img, figure > svg { display: block; max-width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); }
+figcaption { margin-top: var(--s2); }
+
+/* figure zoom: figure.fig > button.zoom > img or svg, then figcaption. Opens in dialog.lightbox (script at the end of body). */
+.fig .zoom { display: block; width: 100%; padding: 0; border: 0; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: zoom-in; border-radius: var(--radius); overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--motion) ease; }
+.fig .zoom > img, .fig .zoom > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.fig .zoom > svg { width: 100%; }
+.fig .zoom:hover { box-shadow: var(--shadow-pop); }
+.lightbox { width: 96vw; max-width: 96vw; max-height: 96vh; padding: var(--s6) var(--s4) var(--s4); border: 0; border-radius: var(--radius-lg); background: var(--page); color: var(--ink); box-shadow: var(--shadow-pop); }
+.lightbox::backdrop { background: color-mix(in srgb, var(--canvas) 85%, transparent); }
+.lightbox .lb-media > img { display: block; max-width: 100%; max-height: 85vh; width: auto; height: auto; margin: 0 auto; object-fit: contain; }
+.lightbox .lb-media > svg { display: block; width: 100%; height: auto; max-height: 85vh; }
+.lightbox .lb-cap { margin: var(--s2) 0 0; }
+.lightbox .lb-close { position: absolute; top: var(--s1); right: var(--s1); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+.lightbox .lb-close:hover { background: var(--surface); color: var(--ink); }
+.lightbox .lb-close svg { width: 18px; height: 18px; }
+
+/* chips, pill, status tags (Notion-style: tinted pill, dark text, coloured dot) */
+.chip { display: inline-flex; align-items: baseline; gap: 2px; border-radius: 4px; background: var(--surface); padding: 1px var(--s2); font-size: 13px; }
+.chip .ext { color: var(--muted); }
+.pill, .status { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); padding: 0 var(--s2); font-size: 12px; font-weight: 500; line-height: 1.7; white-space: nowrap; background: var(--accent-tint); color: var(--ink); }
+.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--accent)); }
+.status.done { background: var(--done-tint); --dot: var(--done); }
+.status.open { background: var(--amber-tint); --dot: var(--amber); }
+.status.risk { background: var(--risk-tint); --dot: var(--risk); }
+
+/* fold for appendices */
+details.fold { border-radius: var(--radius); background: var(--surface); margin: var(--s2) 0; }
+details.fold summary { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); cursor: pointer; font-weight: 500; list-style: none; }
+details.fold summary::-webkit-details-marker { display: none; }
+details.fold summary svg { width: 16px; height: 16px; color: var(--muted); transition: transform var(--motion) ease; }
+details.fold[open] summary svg { transform: rotate(90deg); }
+details.fold .fold-body { padding: 0 var(--s3) var(--s3); animation: fold-in var(--motion) ease; }
+details.fold .fold-body > :last-child { margin-bottom: 0; }
+@keyframes fold-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* sources and footnotes */
+.sources { color: var(--muted); font-size: 13px; line-height: 1.5; padding-left: var(--s5); }
+sup { line-height: 0; }
+
+/* key numbers and stat tiles: real figures only. On the canvas they float as white tiles.
+   Optional: .delta (good/bad) and data-trend="3,4,5" for a sparkline drawn by the script. */
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); margin: var(--s3) 0; }
+.key { border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); }
+.doc > .keys > .key { border-radius: var(--radius-lg); background: var(--page); box-shadow: var(--shadow); padding: var(--s4) var(--s5); }
+.key .label { display: block; color: var(--muted); font-size: 13px; }
+.key .value { display: block; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
+.key .delta { display: block; color: var(--muted); font-size: 12px; }
+.key .delta.up::before { content: "\2191"; margin-right: 4px; font-weight: 600; }
+.key .delta.down::before { content: "\2193"; margin-right: 4px; font-weight: 600; }
+.key .delta.good::before { color: var(--done); }
+.key .delta.bad::before { color: var(--risk); }
+.key .spark { display: block; width: 100%; height: 32px; margin-top: var(--s2); overflow: visible; }
+.spark .sl { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark .sd { fill: var(--accent); stroke: var(--page); stroke-width: 2; }
+
+/* charts: figure.chart[data-chart] holds a .table-wrap table + figcaption. The script draws the chart from the table
+   and folds the table under it. Types: column, line, area, bar, ring, parts. Optional: data-unit, data-table-label. */
+.chart { position: relative; margin: var(--s5) 0; }
+.chart > .ch-plot { border-radius: 0; box-shadow: none; }
+.s1 { --c: var(--c1); --on: #FFFFFF; } .s2 { --c: var(--c2); --on: #1C1C1C; } .s3 { --c: var(--c3); --on: #1C1C1C; }
+.s4 { --c: var(--c4); --on: #FFFFFF; } .s5 { --c: var(--c5); --on: #FFFFFF; } .s6 { --c: var(--c6); --on: #1C1C1C; }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 2px var(--s3); margin: 0 0 var(--s2); }
+.ch-legend > * { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink-2); font: 500 13px/1.5 var(--font); }
+.ch-legend button { cursor: pointer; border-radius: 4px; }
+.ch-legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.ch-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.ch-legend button[aria-pressed="false"] i { background: var(--line); }
+.ch-plot { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font); }
+.ch-plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ch-plot text.lbl { fill: var(--ink); font-size: 13px; }
+.ch-plot text.val { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.ch-plot text.in { fill: var(--on); font-size: 12px; font-weight: 600; }
+.ch-plot .grid { stroke: var(--line); stroke-width: 1; }
+.ch-plot .base { stroke: var(--faint); stroke-width: 1; }
+.ch-plot .bar { fill: var(--c); transition: opacity var(--motion) ease; }
+.ch-plot .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-plot .area { fill: var(--c); opacity: 0.12; }
+.ch-plot .dot { fill: var(--c); stroke: var(--page); stroke-width: 2; }
+.ch-plot .track { fill: none; stroke: var(--c); opacity: 0.18; }
+.ch-plot .arc { fill: none; stroke: var(--c); stroke-linecap: round; }
+.ch-plot .cross { stroke: var(--faint); stroke-width: 1; }
+.ch-plot .hit { fill: transparent; outline: none; }
+.ch-plot .hit:focus-visible { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ch-plot .dim { opacity: 0.35; }
+.ch-tip { position: absolute; z-index: 2; pointer-events: none; min-width: 120px; max-width: 260px; background: var(--page); color: var(--ink); border-radius: var(--radius); box-shadow: var(--shadow-pop); padding: var(--s2) var(--s3); font-size: 13px; line-height: 1.45; }
+.ch-tip .t { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.ch-tip .r { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.ch-tip .r i { flex: none; width: 10px; height: 2px; border-radius: 1px; background: var(--c); }
+.ch-tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ch-tip .r span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.chart > figcaption { margin-top: var(--s1); }
+.chart .ch-data { margin-top: var(--s2); background: none; }
+.chart .ch-data summary { padding: var(--s1) 0; color: var(--muted); font-size: 13px; }
+.chart .ch-data .fold-body { padding: 0; }
+
+/* wide layer: only for visual pages with cards. Plain reports stay at the normal column. */
+.doc.wide { max-width: 1200px; }
+.narrow { max-width: 780px; }
+.grid { display: grid; gap: var(--s3); margin: var(--s3) 0; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { border-radius: var(--radius); background: var(--surface); padding: var(--s4) var(--s5); }
+.card.soft { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.card.hot { background: var(--accent-tint); }
+.doc > .grid > .card:not(.soft):not(.hot) { background: var(--page); box-shadow: var(--shadow); }
+.card h3 { margin: var(--s2) 0 var(--s1); font-size: 15px; }
+.card p { margin: 0 0 var(--s2); font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+.tag, .card .tag { display: inline-block; margin: 0; border-radius: 4px; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0 6px; font-size: 12px; line-height: 1.6; font-weight: 500; color: var(--ink-2); }
+.tag.hot { background: var(--page); color: var(--accent-text); }
+@media (max-width: 1000px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+/* primary button: one at most, not used in the document skeleton */
+.btn { display: inline-flex; align-items: center; gap: var(--s2); border: 0; border-radius: var(--radius); background: var(--accent-text); color: var(--accent-on); font: 500 14px/1.2 var(--font); padding: 6px var(--s3); min-height: 32px; cursor: pointer; transition: opacity var(--motion) ease; }
+.btn:hover { opacity: 0.9; }
+
+/* guide helpers (used by guide.html only) */
+.sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); vertical-align: middle; margin-right: var(--s2); }
+.hex { font-family: var(--mono); font-size: 13px; }
+.scale-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s4); border-bottom: 1px solid var(--line); padding: var(--s2) 0; }
+.scale-row:last-child { border-bottom: 0; }
+.scale-row > .meta { flex: none; width: 9em; }
+.space-bar { height: 10px; background: var(--accent); border-radius: 2px; flex: none; }
+.radius-demo { width: 72px; height: 48px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.sample { border-top: 1px solid var(--line); padding-top: var(--s4); margin-top: var(--s4); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+@media (max-width: 480px) {
+  .doc { padding: var(--s5) var(--s3) var(--s6); }
+  .doc > section { padding: var(--s4); }
+  h1 { font-size: 26px; }
+  .lead { font-size: 17px; }
+  .dialogue .q { max-width: 100%; }
+}
+
+@media print {
+  :root:root:root { --canvas: #fff; --page: #fff; --surface: #fff; --line: #999; --ink: #000; --ink-2: #000; --muted: #000; --faint: #666; --accent: #000; --accent-text: #000; --accent-on: #fff; --accent-tint: #fff; --ring: #fff; --amber: #000; --amber-tint: #fff; --done: #000; --done-tint: #fff; --risk: #000; --risk-tint: #fff; --shadow: none; --shadow-pop: none; }
+  body { font-size: 11pt; background: #fff; color: #000; }
+  .doc, .doc.wide { max-width: none; padding: 0; }
+  .doc > section { padding: 0; margin: var(--s5) 0; border-radius: 0; }
+  .callout, .option, .card, .key, details.fold, .chip { border: 1px solid #999; }
+  pre { border: 1px solid #999; white-space: pre-wrap; }
+  .dialogue .q, .pill, .status, code { background: none; }
+  .pill, .status { border: 1px solid #000; }
+  a { color: #000; }
+  a[href]:not([href^="#"])::after { content: " (" attr(href) ")"; font-size: 0.85em; }
+  .callout, .option, .key, .card, .chart, tr, figure, .dialogue > * { break-inside: avoid; }
+  .steps li::before, .steps li::after, .dialogue .a::before, .option::before, .ch-plot, .ch-legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  details.fold > .fold-body { display: block; }
+  details.fold::details-content { content-visibility: visible; }
+  .chart .ch-data { border: 0; }
+  dialog.lightbox, .ch-tip { display: none; }
+}
+</style>
+</head>
+<body>
+<main class="doc">
+
+<header class="doc-head">
+  <h1>HTML template design guide</h1>
+  <p class="meta"><span>19 Nov 2026</span> · <span>Luma</span> · <span class="status done">Ready</span></p>
+</header>
+
+<p class="lead">Start every HTML document from template.html. Keep its style block as it is and use only the parts shown here. All text in this guide is sample text.</p>
+
+<section>
+<h2>Colour</h2>
+<p>Every colour is a token. A grey canvas, white panels on it, light grey cards inside the panels. Colours follow Notion: warm greys, hairlines instead of borders, pastel tints with dark text. Depth comes from two tokens: <code>--shadow</code> (a hairline ring and a faint drop, on panels and floating tiles) and <code>--shadow-pop</code> (tooltip, dialog, hovered figure).</p>
+<p>Components use tokens only. Light and dark have the same roles with tuned values. The accent is Notion blue. Links are ink with a soft underline. Chart series use six Apple system hues in a fixed order, checked for colour blindness.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Token</th><th>Light</th><th>Dark</th><th>Role</th></tr></thead>
+    <tbody>
+        <tr><td><code>--canvas</code></td><td><span class="sw" style="background:#F7F7F5"></span><span class="hex">#F7F7F5</span></td><td><span class="sw" style="background:#141414"></span><span class="hex">#141414</span></td><td>Page background behind the panels</td></tr>
+        <tr><td><code>--page</code></td><td><span class="sw" style="background:#FFFFFF"></span><span class="hex">#FFFFFF</span></td><td><span class="sw" style="background:#1F1F1F"></span><span class="hex">#1F1F1F</span></td><td>Panels, floating tiles</td></tr>
+        <tr><td><code>--surface</code></td><td><span class="sw" style="background:#F5F5F3"></span><span class="hex">#F5F5F3</span></td><td><span class="sw" style="background:#2A2A2A"></span><span class="hex">#2A2A2A</span></td><td>Cards, callouts, code inside a panel</td></tr>
+        <tr><td><code>--line</code></td><td><span class="sw" style="background:#EAEAE8"></span><span class="hex">#EAEAE8</span></td><td><span class="sw" style="background:#333333"></span><span class="hex">#333333</span></td><td>Hairlines, table rows</td></tr>
+        <tr><td><code>--ink</code></td><td><span class="sw" style="background:#37352F"></span><span class="hex">#37352F</span></td><td><span class="sw" style="background:#E3E3E1"></span><span class="hex">#E3E3E1</span></td><td>Body text, headings, links, text on tints</td></tr>
+        <tr><td><code>--ink-2</code></td><td><span class="sw" style="background:#55534E"></span><span class="hex">#55534E</span></td><td><span class="sw" style="background:#BDBDBA"></span><span class="hex">#BDBDBA</span></td><td>Lead and card text</td></tr>
+        <tr><td><code>--muted</code></td><td><span class="sw" style="background:#6E6D69"></span><span class="hex">#6E6D69</span></td><td><span class="sw" style="background:#9B9B9B"></span><span class="hex">#9B9B9B</span></td><td>Meta, captions, table heads</td></tr>
+        <tr><td><code>--faint</code></td><td><span class="sw" style="background:#91908C"></span><span class="hex">#91908C</span></td><td><span class="sw" style="background:#6F6F6F"></span><span class="hex">#6F6F6F</span></td><td>Hollow dots, sparklines, never text</td></tr>
+        <tr><td><code>--accent</code></td><td><span class="sw" style="background:#2383E2"></span><span class="hex">#2383E2</span></td><td><span class="sw" style="background:#2E8BEA"></span><span class="hex">#2E8BEA</span></td><td>Fills and marks: dots, rings, focus</td></tr>
+        <tr><td><code>--accent-text</code></td><td><span class="sw" style="background:#1A6DBF"></span><span class="hex">#1A6DBF</span></td><td><span class="sw" style="background:#5CA8F0"></span><span class="hex">#5CA8F0</span></td><td>Blue text, hot tag, button</td></tr>
+        <tr><td><code>--accent-on</code></td><td><span class="sw" style="background:#FFFFFF"></span><span class="hex">#FFFFFF</span></td><td><span class="sw" style="background:#111111"></span><span class="hex">#111111</span></td><td>Text on the button</td></tr>
+        <tr><td><code>--accent-tint</code></td><td><span class="sw" style="background:#E7F3F8"></span><span class="hex">#E7F3F8</span></td><td><span class="sw" style="background:#1A3448"></span><span class="hex">#1A3448</span></td><td>Pill, hot card</td></tr>
+        <tr><td><code>--ring</code></td><td><span class="sw" style="background:#C9E0F5"></span><span class="hex">#C9E0F5</span></td><td><span class="sw" style="background:#234A6B"></span><span class="hex">#234A6B</span></td><td>Ring on the current step</td></tr>
+        <tr><td><code>--done / --done-tint</code></td><td><span class="sw" style="background:#448361"></span><span class="hex">#448361</span></td><td><span class="sw" style="background:#4DAB7A"></span><span class="hex">#4DAB7A</span></td><td>Done dot / background (#EDF3EC, #22362B)</td></tr>
+        <tr><td><code>--amber / --amber-tint</code></td><td><span class="sw" style="background:#B07A1A"></span><span class="hex">#B07A1A</span></td><td><span class="sw" style="background:#D6A44A"></span><span class="hex">#D6A44A</span></td><td>Open, decision (#FBF3DB, #3B3123)</td></tr>
+        <tr><td><code>--risk / --risk-tint</code></td><td><span class="sw" style="background:#D44C47"></span><span class="hex">#D44C47</span></td><td><span class="sw" style="background:#E5605A"></span><span class="hex">#E5605A</span></td><td>Risk (#FDEBEC, #3D2524)</td></tr>
+        <tr><td><code>--c1 blue</code></td><td><span class="sw" style="background:#007AFF"></span><span class="hex">#007AFF</span></td><td><span class="sw" style="background:#0A84FF"></span><span class="hex">#0A84FF</span></td><td>Chart series 1</td></tr>
+        <tr><td><code>--c2 orange</code></td><td><span class="sw" style="background:#FF9500"></span><span class="hex">#FF9500</span></td><td><span class="sw" style="background:#D07A00"></span><span class="hex">#D07A00</span></td><td>Chart series 2</td></tr>
+        <tr><td><code>--c3 teal</code></td><td><span class="sw" style="background:#30B0C7"></span><span class="hex">#30B0C7</span></td><td><span class="sw" style="background:#2A9CB0"></span><span class="hex">#2A9CB0</span></td><td>Chart series 3</td></tr>
+        <tr><td><code>--c4 pink</code></td><td><span class="sw" style="background:#FF2D55"></span><span class="hex">#FF2D55</span></td><td><span class="sw" style="background:#F5385E"></span><span class="hex">#F5385E</span></td><td>Chart series 4</td></tr>
+        <tr><td><code>--c5 purple</code></td><td><span class="sw" style="background:#AF52DE"></span><span class="hex">#AF52DE</span></td><td><span class="sw" style="background:#B05CDF"></span><span class="hex">#B05CDF</span></td><td>Chart series 5</td></tr>
+        <tr><td><code>--c6 green</code></td><td><span class="sw" style="background:#34C759"></span><span class="hex">#34C759</span></td><td><span class="sw" style="background:#2EA44F"></span><span class="hex">#2EA44F</span></td><td>Chart series 6</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>Contrast</h3>
+<p>Measured with the WCAG formula. Text needs 4.5 or more. Marks like dots and lines need 3 or more.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Pair</th><th class="num">Light</th><th class="num">Dark</th></tr></thead>
+    <tbody>
+        <tr><td>Ink on page</td><td class="num">12.3</td><td class="num">12.8</td></tr>
+        <tr><td>Ink on surface</td><td class="num">11.2</td><td class="num">11.2</td></tr>
+        <tr><td>Ink on canvas</td><td class="num">11.4</td><td class="num">14.3</td></tr>
+        <tr><td>Ink on a status tint (lowest)</td><td class="num">10.7</td><td class="num">11.0</td></tr>
+        <tr><td>Ink-2 on page</td><td class="num">7.7</td><td class="num">8.8</td></tr>
+        <tr><td>Muted on page</td><td class="num">5.2</td><td class="num">5.9</td></tr>
+        <tr><td>Muted on surface</td><td class="num">4.7</td><td class="num">5.2</td></tr>
+        <tr><td>Muted on canvas</td><td class="num">4.8</td><td class="num">6.6</td></tr>
+        <tr><td>Blue text on page</td><td class="num">5.3</td><td class="num">6.5</td></tr>
+        <tr><td>Blue text on accent tint</td><td class="num">4.7</td><td class="num">5.1</td></tr>
+        <tr><td>Text on blue button</td><td class="num">5.3</td><td class="num">7.5</td></tr>
+        <tr><td>Blue fill on page (marks)</td><td class="num">3.9</td><td class="num">4.7</td></tr>
+        <tr><td>Faint marks on page</td><td class="num">3.2</td><td class="num">3.3</td></tr>
+        <tr><td>Done dot on done tint</td><td class="num">4.0</td><td class="num">4.6</td></tr>
+        <tr><td>Amber dot on amber tint</td><td class="num">3.4</td><td class="num">5.6</td></tr>
+        <tr><td>Risk dot on risk tint</td><td class="num">3.7</td><td class="num">4.1</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><p><strong>Note.</strong> Muted grey is #6E6D69, one step darker than Notion's #787774, which gives only 4.48 on white. Status colours mark dots and icons only; text on a tint stays ink.</p></div>
+
+</section>
+
+<section>
+<h2>Type</h2>
+<p>Sans stack: the system UI font (San Francisco on Mac, Segoe UI on Windows), like Notion. Mono: ui-monospace, Cascadia Code, Consolas. No web fonts. Everything bold is semibold (600). Compact scale: body 15px. Reading column is 760px wide, centred. Tables use tabular numbers.</p>
+<div class="scale-row"><span class="meta">h1</span><span style="font-size:32px;font-weight:600;line-height:1.15;letter-spacing:-0.02em">Title, 32px / 600</span></div>
+<div class="scale-row"><span class="meta">Lead</span><span style="font-size:18px;color:var(--ink-2)">Answer first, 18px / 400</span></div>
+<div class="scale-row"><span class="meta">h2</span><span style="font-size:20px;font-weight:600;letter-spacing:-0.01em">Section, 20px / 600</span></div>
+<div class="scale-row"><span class="meta">h3</span><span style="font-size:16px;font-weight:600">Sub-point, 16px / 600</span></div>
+<div class="scale-row"><span class="meta">Body</span><span>Reading text, 15px / 1.6</span></div>
+<div class="scale-row"><span class="meta">Meta</span><span style="font-size:13px;color:var(--muted)">Meta and captions, 13px muted</span></div>
+<div class="scale-row"><span class="meta">Mono</span><span style="font:13px var(--mono)">Code, 13px mono</span></div>
+
+</section>
+
+<section>
+<h2>Spacing</h2>
+<p>Seven steps. Use them for gaps and padding. Hierarchy comes from size, weight and space, not from decoration.</p>
+<div class="scale-row"><span class="meta"><code>--s1</code> 4px</span><span class="space-bar" style="width:4px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s2</code> 8px</span><span class="space-bar" style="width:8px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s3</code> 12px</span><span class="space-bar" style="width:12px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s4</code> 16px</span><span class="space-bar" style="width:16px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s5</code> 24px</span><span class="space-bar" style="width:24px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s6</code> 40px</span><span class="space-bar" style="width:40px"></span></div>
+<div class="scale-row"><span class="meta"><code>--s7</code> 64px</span><span class="space-bar" style="width:64px"></span></div>
+
+</section>
+
+<section>
+<h2>Radius</h2>
+<p>Two radii. 6px for things inside a panel: cards, callouts, options, code, buttons. 12px for the panels themselves, floating tiles and the zoom dialog. Pills are fully round.</p>
+<div class="scale-row"><span class="radius-demo" style="border-radius:var(--radius)"></span><span class="meta">6px</span><span class="radius-demo" style="border-radius:var(--radius-lg)"></span><span class="meta">12px</span><span class="radius-demo" style="border-radius:var(--radius-pill);width:72px;height:24px"></span><span class="meta">pill</span></div>
+
+</section>
+
+<section>
+<h2>Components</h2>
+<p>The page is a grey canvas. Header, lead and key numbers sit on the canvas. Every top-level <code>&lt;section&gt;</code> inside <code>main.doc</code> becomes a white panel with a soft shadow; put each h2 part of a report in its own section. Inside a panel, boxes are light grey with no border.</p>
+<p>Each item below shows a live sample, then its markup. Copy the markup and replace the sample words.</p>
+
+</section>
+
+<section>
+<h3>Header and meta line</h3>
+<p>One h1, then one muted line: date, who, status. No label above the title, no tagline.</p>
+<div class="sample">
+<header class="doc-head">
+  <h1>Title</h1>
+  <p class="meta"><span>13 Nov 2026</span> · <span>Gerry</span> · <span class="status done">Done</span></p>
+</header>
+</div>
+<pre><code>&lt;header class="doc-head"&gt;
+  &lt;h1&gt;Title&lt;/h1&gt;
+  &lt;p class="meta"&gt;&lt;span&gt;13 Nov 2026&lt;/span&gt; · &lt;span&gt;Gerry&lt;/span&gt; · &lt;span class="status done"&gt;Done&lt;/span&gt;&lt;/p&gt;
+&lt;/header&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Lead (answer first)</h3>
+<p>The first paragraph after the header. Says the result or the decision needed.</p>
+<div class="sample">
+<p class="lead">The answer in two or three sentences.</p>
+</div>
+<pre><code>&lt;p class="lead"&gt;The answer in two or three sentences.&lt;/p&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Headings, prose, lists</h3>
+<p>h2 for sections, h3 for sub-points. Never skip a level. One idea per paragraph.</p>
+<div class="sample">
+<h2>Section</h2>
+<h3>Sub-point</h3>
+<p>Paragraph with <a href="#">a link</a> and <code>inline code</code>.</p>
+<ul><li>Item</li><li>Item</li></ul>
+<ol><li>First</li><li>Second</li></ol>
+</div>
+<pre><code>&lt;h2&gt;Section&lt;/h2&gt;
+&lt;h3&gt;Sub-point&lt;/h3&gt;
+&lt;p&gt;Paragraph with &lt;a href="#"&gt;a link&lt;/a&gt; and &lt;code&gt;inline code&lt;/code&gt;.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Item&lt;/li&gt;&lt;li&gt;Item&lt;/li&gt;&lt;/ul&gt;
+&lt;ol&gt;&lt;li&gt;First&lt;/li&gt;&lt;li&gt;Second&lt;/li&gt;&lt;/ol&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Blockquote</h3>
+<p>A dark bar on the left, like Notion. For a quote from a source.</p>
+<div class="sample">
+<blockquote><p>The quoted words, exactly as written.</p></blockquote>
+</div>
+<pre><code>&lt;blockquote&gt;&lt;p&gt;The quoted words, exactly as written.&lt;/p&gt;&lt;/blockquote&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Code</h3>
+<p>Inline code for names and commands. A code block for several lines. It scrolls sideways when long.</p>
+<div class="sample">
+<p>Run <code>npm test</code> first.</p>
+<pre><code>line one
+line two</code></pre>
+</div>
+<pre><code>&lt;p&gt;Run &lt;code&gt;npm test&lt;/code&gt; first.&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;line one
+line two&lt;/code&gt;&lt;/pre&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Table</h3>
+<p>Wrap every table in .table-wrap so it scrolls inside its own box on a phone. Numbers: class="num" on the th and td, right-aligned.</p>
+<div class="sample">
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th>Status</th><th class="num">Count</th></tr></thead>
+    <tbody>
+      <tr><td>Sample row</td><td>Sample</td><td class="num">00</td></tr>
+      <tr><td>Sample row</td><td>Sample</td><td class="num">00</td></tr>
+    </tbody>
+  </table>
+</div>
+</div>
+<pre><code>&lt;div class="table-wrap"&gt;
+  &lt;table&gt;
+    &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Item&lt;/th&gt;&lt;th&gt;Status&lt;/th&gt;&lt;th class="num"&gt;Count&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+    &lt;tbody&gt;
+      &lt;tr&gt;&lt;td&gt;Sample row&lt;/td&gt;&lt;td&gt;Sample&lt;/td&gt;&lt;td class="num"&gt;00&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr&gt;&lt;td&gt;Sample row&lt;/td&gt;&lt;td&gt;Sample&lt;/td&gt;&lt;td class="num"&gt;00&lt;/td&gt;&lt;/tr&gt;
+    &lt;/tbody&gt;
+  &lt;/table&gt;
+&lt;/div&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Callouts: note, risk, decision</h3>
+<p>A tinted row with a small icon. Pick the kind: note (grey, blue bulb), risk (red tint, triangle), decision (amber tint, flag). Start the text with a bold word.</p>
+<div class="sample">
+<div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><p><strong>Note.</strong> One or two sentences.</p></div>
+<div class="callout risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17.5v.01"/></svg><p><strong>Risk.</strong> What can go wrong and what it costs.</p></div>
+<div class="callout decision"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg><p><strong>Decision.</strong> What the owner has to choose.</p></div>
+</div>
+<pre><code>&lt;div class="callout note"&gt;&lt;svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"&gt;&lt;path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/&gt;&lt;/svg&gt;&lt;p&gt;&lt;strong&gt;Note.&lt;/strong&gt; One or two sentences.&lt;/p&gt;&lt;/div&gt;
+&lt;div class="callout risk"&gt;&lt;svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"&gt;&lt;path d="M12 3 2 20h20L12 3zM12 10v4M12 17.5v.01"/&gt;&lt;/svg&gt;&lt;p&gt;&lt;strong&gt;Risk.&lt;/strong&gt; What can go wrong and what it costs.&lt;/p&gt;&lt;/div&gt;
+&lt;div class="callout decision"&gt;&lt;svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"&gt;&lt;path d="M5 21V4M5 4h12l-2 4 2 4H5"/&gt;&lt;/svg&gt;&lt;p&gt;&lt;strong&gt;Decision.&lt;/strong&gt; What the owner has to choose.&lt;/p&gt;&lt;/div&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Options with one recommended</h3>
+<p>Grey rows. Only one gets class="recommended": white with a blue ring, filled dot and the Recommended tag.</p>
+<div class="sample">
+<ul class="options">
+  <li class="option recommended"><div>
+    <p class="head">Option A <span class="pill">Recommended</span></p>
+    <p>Why this one, in one line.</p>
+  </div></li>
+  <li class="option"><div>
+    <p class="head">Option B</p>
+    <p>What it gives and what it costs.</p>
+  </div></li>
+</ul>
+</div>
+<pre><code>&lt;ul class="options"&gt;
+  &lt;li class="option recommended"&gt;&lt;div&gt;
+    &lt;p class="head"&gt;Option A &lt;span class="pill"&gt;Recommended&lt;/span&gt;&lt;/p&gt;
+    &lt;p&gt;Why this one, in one line.&lt;/p&gt;
+  &lt;/div&gt;&lt;/li&gt;
+  &lt;li class="option"&gt;&lt;div&gt;
+    &lt;p class="head"&gt;Option B&lt;/p&gt;
+    &lt;p&gt;What it gives and what it costs.&lt;/p&gt;
+  &lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Timeline and steps</h3>
+<p>An ordered list with dots on a thin line. done: filled blue and a blue line. current: blue with a ring. No class: hollow grey, upcoming.</p>
+<div class="sample">
+<ol class="steps">
+  <li class="done"><p><strong>Done step</strong></p><p class="when">12 Nov</p></li>
+  <li class="current"><p><strong>Current step</strong></p><p class="when">13 Nov</p></li>
+  <li><p><strong>Upcoming step</strong></p><p class="when">14 Nov</p></li>
+</ol>
+</div>
+<pre><code>&lt;ol class="steps"&gt;
+  &lt;li class="done"&gt;&lt;p&gt;&lt;strong&gt;Done step&lt;/strong&gt;&lt;/p&gt;&lt;p class="when"&gt;12 Nov&lt;/p&gt;&lt;/li&gt;
+  &lt;li class="current"&gt;&lt;p&gt;&lt;strong&gt;Current step&lt;/strong&gt;&lt;/p&gt;&lt;p class="when"&gt;13 Nov&lt;/p&gt;&lt;/li&gt;
+  &lt;li&gt;&lt;p&gt;&lt;strong&gt;Upcoming step&lt;/strong&gt;&lt;/p&gt;&lt;p class="when"&gt;14 Nov&lt;/p&gt;&lt;/li&gt;
+&lt;/ol&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Dialogue</h3>
+<p>For quoting a chat or interview. The question sits right in a grey bubble. The answer has a blue dot and plain text.</p>
+<div class="sample">
+<div class="dialogue">
+  <div class="q"><p class="who">Owner</p><p>The question, as asked.</p></div>
+  <div class="a"><div><p class="who">Name</p><p>The answer, as given.</p></div></div>
+</div>
+</div>
+<pre><code>&lt;div class="dialogue"&gt;
+  &lt;div class="q"&gt;&lt;p class="who"&gt;Owner&lt;/p&gt;&lt;p&gt;The question, as asked.&lt;/p&gt;&lt;/div&gt;
+  &lt;div class="a"&gt;&lt;div&gt;&lt;p class="who"&gt;Name&lt;/p&gt;&lt;p&gt;The answer, as given.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Figure (zoomable)</h3>
+<p>Every image is a zoomable figure: click it and it opens large, with the caption under it. Esc, the close button or a click outside the image closes it. The caption is required: one line that says what to look at. Alt text is required too. The image is a file next to the report (relative path) or an inline SVG. Click the sample.</p>
+<div class="sample">
+<figure class="fig">
+  <button type="button" class="zoom" aria-label="Enlarge image"><svg viewBox="0 0 320 120" role="img" aria-label="Sample bar chart with three bars"><g fill="currentColor"><rect x="60" y="60" width="40" height="40" opacity="0.25"/><rect x="140" y="40" width="40" height="60" opacity="0.4"/><rect x="220" y="20" width="40" height="80" opacity="0.6"/></g><path d="M40 100h240" stroke="currentColor" stroke-width="1" opacity="0.4"/><text x="160" y="116" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.6">Sample figure</text></svg></button>
+  <figcaption>Caption in one line: what to look at.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="fig"&gt;
+  &lt;button type="button" class="zoom" aria-label="Enlarge image"&gt;&lt;img src="screen-issues.png" alt="Issues list with three open rows"&gt;&lt;/button&gt;
+  &lt;figcaption&gt;Caption in one line: what to look at.&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+&lt;!-- inline SVG works the same: put the &lt;svg role="img" aria-label="..."&gt; inside the button --&gt;</code></pre>
+<p>The zoom needs the lightbox dialog and the script at the end of the template body. Keep both as they are.</p>
+
+</section>
+
+<section>
+<h3>Chips, pill, status tags</h3>
+<p>Chip: a file or reference, extension muted. Pill: a light blue tag. Status: a tinted pill with dark text and a coloured dot (done, open, risk). Always with words, never colour alone.</p>
+<div class="sample">
+<span class="chip">report<span class="ext">.pdf</span></span>
+<span class="pill">Tag</span>
+<span class="status done">Done</span>
+<span class="status open">Open</span>
+<span class="status risk">Risk</span>
+</div>
+<pre><code>&lt;span class="chip"&gt;report&lt;span class="ext"&gt;.pdf&lt;/span&gt;&lt;/span&gt;
+&lt;span class="pill"&gt;Tag&lt;/span&gt;
+&lt;span class="status done"&gt;Done&lt;/span&gt;
+&lt;span class="status open"&gt;Open&lt;/span&gt;
+&lt;span class="status risk"&gt;Risk&lt;/span&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Fold (appendix)</h3>
+<p>A details element for long or secondary material. Closed by default.</p>
+<div class="sample">
+<details class="fold">
+  <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Appendix title</summary>
+  <div class="fold-body"><p>Longer material.</p></div>
+</details>
+</div>
+<pre><code>&lt;details class="fold"&gt;
+  &lt;summary&gt;&lt;svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"&gt;&lt;path d="M9 6l6 6-6 6"/&gt;&lt;/svg&gt;Appendix title&lt;/summary&gt;
+  &lt;div class="fold-body"&gt;&lt;p&gt;Longer material.&lt;/p&gt;&lt;/div&gt;
+&lt;/details&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Key numbers and stat tiles</h3>
+<p>Only for real figures from real data. Never fill with guesses. Optional: a <code>delta</code> line (the script adds an up or down arrow from its sign; <code>good</code> or <code>bad</code> colours the arrow) and <code>data-trend</code> for a sparkline; the last point is the current period.</p>
+<div class="sample">
+<div class="keys">
+  <div class="key" data-trend="3,4,3,5,9,11,12"><span class="label">Issues found</span><span class="value">12</span><span class="delta good">+3 vs last week</span></div>
+  <div class="key" data-trend="9,8,8,7,6,6,5"><span class="label">Open issues</span><span class="value">5</span><span class="delta good">-1 vs last week</span></div>
+  <div class="key"><span class="label">Label</span><span class="value">00</span></div>
+</div>
+</div>
+<pre><code>&lt;div class="keys"&gt;
+  &lt;div class="key" data-trend="3,4,3,5,9,11,12"&gt;&lt;span class="label"&gt;Issues found&lt;/span&gt;&lt;span class="value"&gt;12&lt;/span&gt;&lt;span class="delta good"&gt;+3 vs last week&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="key"&gt;&lt;span class="label"&gt;Label&lt;/span&gt;&lt;span class="value"&gt;00&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Charts: how they work</h3>
+<p>Write the data as a normal table inside <code>figure.chart</code> and set <code>data-chart</code> to the type. The template script draws the chart from the table and folds the table under it as "Data". Without the script, and in print, the table still shows. First column: the labels. Next columns: one series each, header = series name, at most six. Numbers: plain digits like <code>1234</code> or <code>12.5</code>, or put the exact number in <code>data-value</code>. With <code>&lt;html lang="id"&gt;</code> write them the Indonesian way (<code>1.234.000</code>, <code>12,5%</code>, <code>Rp 1.234</code>); the page language drives how numbers are read. Unknown value: <code>-</code>; never leave a ring target empty (it draws an empty ring labelled "-").</p>
+<p>Hover or tab to any bar, point or ring to see its values. Click a legend entry to hide or show a series. A caption under every chart says what to see, like a figure. Optional: <code>data-unit=" issues"</code> adds a unit to values; <code>data-table-label</code> renames the "Data" fold.</p>
+<p>Pick the type by the job: one number, a stat tile; change over time, line or area; a few groups per period, column; a ranking, bar; progress to a target, ring; parts of a whole, parts. No pie charts and no second y-axis.</p>
+
+</section>
+
+<section>
+<h3>Column chart</h3>
+<p>For values per period, one to three series. Bars have a round top and never get wider than 24px.</p>
+<div class="sample">
+<figure class="chart" data-chart="column">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Week</th><th class="num">Found</th><th class="num">Fixed</th></tr></thead>
+    <tbody>
+      <tr><td>W1</td><td class="num">3</td><td class="num">2</td></tr>
+      <tr><td>W2</td><td class="num">4</td><td class="num">3</td></tr>
+      <tr><td>W3</td><td class="num">3</td><td class="num">3</td></tr>
+      <tr><td>W4</td><td class="num">5</td><td class="num">4</td></tr>
+      <tr><td>W5</td><td class="num">9</td><td class="num">5</td></tr>
+      <tr><td>W6</td><td class="num">11</td><td class="num">8</td></tr>
+      <tr><td>W7</td><td class="num">12</td><td class="num">10</td></tr>
+      <tr><td>W8</td><td class="num">10</td><td class="num">11</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Issues found and fixed per week: fixing catches up from week 6.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="column"&gt;
+  &lt;div class="table-wrap"&gt;&lt;table&gt;
+    &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Week&lt;/th&gt;&lt;th class="num"&gt;Found&lt;/th&gt;&lt;th class="num"&gt;Fixed&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+    &lt;tbody&gt;
+      &lt;tr&gt;&lt;td&gt;W1&lt;/td&gt;&lt;td class="num"&gt;3&lt;/td&gt;&lt;td class="num"&gt;2&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr&gt;&lt;td&gt;W2&lt;/td&gt;&lt;td class="num"&gt;4&lt;/td&gt;&lt;td class="num"&gt;3&lt;/td&gt;&lt;/tr&gt;
+    &lt;/tbody&gt;
+  &lt;/table&gt;&lt;/div&gt;
+  &lt;figcaption&gt;One line: what to see.&lt;/figcaption&gt;
+&lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Line chart</h3>
+<p>For change over time, one to four series. A hairline follows the pointer and the tooltip lists every series at that point.</p>
+<div class="sample">
+<figure class="chart" data-chart="line">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Month</th><th class="num">Open</th><th class="num">Closed</th></tr></thead>
+    <tbody>
+      <tr><td>Jan</td><td class="num">14</td><td class="num">6</td></tr>
+      <tr><td>Feb</td><td class="num">18</td><td class="num">9</td></tr>
+      <tr><td>Mar</td><td class="num">21</td><td class="num">15</td></tr>
+      <tr><td>Apr</td><td class="num">17</td><td class="num">19</td></tr>
+      <tr><td>May</td><td class="num">12</td><td class="num">22</td></tr>
+      <tr><td>Jun</td><td class="num">9</td><td class="num">24</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Open issues fall after March while closed issues keep rising.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="line"&gt; ... same table: first column the time, one column per series ... &lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Area chart</h3>
+<p>A line with a light wash under it. Best with one series.</p>
+<div class="sample">
+<figure class="chart" data-chart="area" data-unit=" visits">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Day</th><th class="num">Visits</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td class="num">120</td></tr>
+      <tr><td>2</td><td class="num">132</td></tr>
+      <tr><td>3</td><td class="num">101</td></tr>
+      <tr><td>4</td><td class="num">134</td></tr>
+      <tr><td>5</td><td class="num">190</td></tr>
+      <tr><td>6</td><td class="num">230</td></tr>
+      <tr><td>7</td><td class="num">210</td></tr>
+      <tr><td>8</td><td class="num">182</td></tr>
+      <tr><td>9</td><td class="num">191</td></tr>
+      <tr><td>10</td><td class="num">234</td></tr>
+      <tr><td>11</td><td class="num">290</td></tr>
+      <tr><td>12</td><td class="num">330</td></tr>
+      <tr><td>13</td><td class="num">310</td></tr>
+      <tr><td>14</td><td class="num">320</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Daily visits to the issue page: up since day 5.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="area" data-unit=" visits"&gt; ... &lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Bar chart (ranking)</h3>
+<p>Horizontal bars, largest first. Sort the table rows yourself. Uses the first value column.</p>
+<div class="sample">
+<figure class="chart" data-chart="bar">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Area</th><th class="num">Open issues</th></tr></thead>
+    <tbody>
+      <tr><td>Sales</td><td class="num">24</td></tr>
+      <tr><td>Inventory</td><td class="num">17</td></tr>
+      <tr><td>Purchase</td><td class="num">11</td></tr>
+      <tr><td>Accounting</td><td class="num">6</td></tr>
+      <tr><td>HR</td><td class="num">2</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Sales has the most open issues.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="bar"&gt; ... columns: Name | Value ... &lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Progress rings</h3>
+<p>Up to three rings, like a fitness widget. Columns: Name | Done | Target (target defaults to 100).</p>
+<div class="sample">
+<figure class="chart" data-chart="ring">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Goal</th><th class="num">Done</th><th class="num">Target</th></tr></thead>
+    <tbody>
+      <tr><td>Issues fixed</td><td class="num">18</td><td class="num">24</td></tr>
+      <tr><td>Follow-ups sent</td><td class="num">9</td><td class="num">12</td></tr>
+      <tr><td>Reviews</td><td class="num">3</td><td class="num">5</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Progress against this week's targets.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="ring"&gt; ... columns: Name | Done | Target ... &lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Parts of a whole</h3>
+<p>One bar split into parts, up to six. The share shows inside when it fits; the legend names the parts.</p>
+<div class="sample">
+<figure class="chart" data-chart="parts" data-unit=" issues">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Area</th><th class="num">Issues</th></tr></thead>
+    <tbody>
+      <tr><td>Sales</td><td class="num">46</td></tr>
+      <tr><td>Inventory</td><td class="num">25</td></tr>
+      <tr><td>Purchase</td><td class="num">18</td></tr>
+      <tr><td>Other</td><td class="num">11</td></tr>
+    </tbody>
+  </table></div>
+  <figcaption>Where this month's issues come from.</figcaption>
+</figure>
+</div>
+<pre><code>&lt;figure class="chart" data-chart="parts"&gt; ... columns: Name | Value ... &lt;/figure&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Wide layout: grid, card, tag</h3>
+<p>For visual pages built from cards, like a plan with options side by side. Put <code>wide</code> on the main element: the column becomes 1200px. Plain reports stay at 760px and use no wide layer. Inside a wide page, wrap reading text in <code>.narrow</code> (780px) so lines stay short.</p>
+<p>Grid: <code>.grid</code> with <code>.g2</code>, <code>.g3</code> or <code>.g4</code> columns. Three and four columns drop to two under 1000px, all drop to one under 720px. Card: a light grey box (white with a shadow when the grid sits straight on the canvas). <code>soft</code> is an outline only, for the current state. <code>hot</code> is light blue, for the proposal, at most one per grid. Tag: a small grey label as the first line of a card, <code>hot</code> makes it blue.</p>
+<div class="sample">
+<div class="grid g3">
+  <div class="card soft"><p class="tag">Now</p><h3>Card title</h3><p>What it is today, in one or two lines.</p></div>
+  <div class="card"><p class="tag">Option</p><h3>Card title</h3><p>A plain card for one point.</p></div>
+  <div class="card hot"><p class="tag hot">Proposed</p><h3>Card title</h3><p>The one the owner should look at.</p></div>
+</div>
+</div>
+<pre><code>&lt;main class="doc wide"&gt;
+  &lt;p class="lead narrow"&gt;Answer first.&lt;/p&gt;
+  &lt;div class="grid g3"&gt;
+    &lt;div class="card soft"&gt;&lt;p class="tag"&gt;Now&lt;/p&gt;&lt;h3&gt;Card title&lt;/h3&gt;&lt;p&gt;What it is today.&lt;/p&gt;&lt;/div&gt;
+    &lt;div class="card"&gt;&lt;p class="tag"&gt;Option&lt;/p&gt;&lt;h3&gt;Card title&lt;/h3&gt;&lt;p&gt;A plain card.&lt;/p&gt;&lt;/div&gt;
+    &lt;div class="card hot"&gt;&lt;p class="tag hot"&gt;Proposed&lt;/p&gt;&lt;h3&gt;Card title&lt;/h3&gt;&lt;p&gt;The one to look at.&lt;/p&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/main&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Sources and footnotes</h3>
+<p>End with a Sources list. Point to a source from the text with a numbered link.</p>
+<div class="sample">
+<p>A claim.<sup><a href="#src1">1</a></sup></p>
+<h2>Sources</h2>
+<ol class="sources">
+  <li id="src1"><a href="https://example.com">Sample source</a></li>
+</ol>
+</div>
+<pre><code>&lt;p&gt;A claim.&lt;sup&gt;&lt;a href="#src1"&gt;1&lt;/a&gt;&lt;/sup&gt;&lt;/p&gt;
+&lt;h2&gt;Sources&lt;/h2&gt;
+&lt;ol class="sources"&gt;
+  &lt;li id="src1"&gt;&lt;a href="https://example.com"&gt;Sample source&lt;/a&gt;&lt;/li&gt;
+&lt;/ol&gt;</code></pre>
+
+</section>
+
+<section>
+<h3>Primary button</h3>
+<p>A style that exists for pages that need one action. A document uses none. At most one per page.</p>
+<div class="sample">
+<button class="btn" type="button">Action</button>
+</div>
+<pre><code>&lt;button class="btn" type="button"&gt;Action&lt;/button&gt;</code></pre>
+
+</section>
+
+<section>
+<h2>Motion, print, themes</h2>
+<ul>
+  <li>Motion is 200ms: the fold chevron, the fold opening, button hover, the figure shadow and the chart bars on hover. It is off when the reader asks for reduced motion.</li>
+  <li>Print is black on white, no backgrounds, and links show their address. Figures print at their normal size, charts print with their Data table open, the zoom dialog never prints, wide pages use the full paper width.</li>
+  <li>Dark follows the system. To force a theme, set <code>data-theme="dark"</code> or <code>data-theme="light"</code> on the html element.</li>
+  <li>Shadows only from the two tokens: <code>--shadow</code> on panels and floating tiles, <code>--shadow-pop</code> on tooltips, the dialog and a hovered figure. No other shadows, gradients, glows, glass, emoji, eyebrow labels or taglines.</li>
+</ul>
+
+</section>
+
+<section>
+<h2>One look for every report</h2>
+<ul>
+  <li>One style block, this one, unchanged. No second style block and no <code>style=""</code> attributes in a report. (This guide uses a few for its colour swatches and type scale only; they stay because this is the guide, not a report.)</li>
+  <li>A report needs a component that is not here? Ask the reviewer to add it to the template. Do not write it in the report.</li>
+  <li>No external scripts or requests. The only script is the template script (figure zoom + charts), unchanged.</li>
+</ul>
+
+</section>
+
+<section>
+<h2>Sources</h2>
+<ol class="sources">
+  <li>Colour and component styling taken from two reference screenshots: a journal app and a chat app.</li>
+  <li>Contrast: WCAG 2.x relative luminance formula.</li>
+</ol>
+</section>
+
+</main>
+
+<!-- Figure zoom: keep this dialog and script exactly as they are. -->
+<dialog class="lightbox" aria-label="Enlarged image">
+  <button type="button" class="lb-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="lb-media"></div>
+  <p class="lb-cap small"></p>
+</dialog>
+<script>
+/* Luma template script: figure zoom + charts. Same in every document. Do not change. No external requests. */
+(() => {
+  /* figure zoom */
+  const lb = document.querySelector('dialog.lightbox');
+  if (lb && lb.showModal) {
+    const media = lb.querySelector('.lb-media'), cap = lb.querySelector('.lb-cap');
+    let from = null;
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.fig .zoom');
+      const src = btn && btn.querySelector('img, svg');
+      if (!src) return;
+      const fc = btn.closest('.fig').querySelector('figcaption');
+      media.replaceChildren(src.cloneNode(true));
+      cap.textContent = fc ? fc.textContent : '';
+      cap.hidden = !fc;
+      from = btn;
+      lb.showModal();
+    });
+    lb.addEventListener('click', (e) => { if (!e.target.closest('.lb-media > *')) lb.close(); });
+    lb.addEventListener('close', () => { media.replaceChildren(); if (from) from.focus(); });
+  }
+
+  /* charts: read the table, draw SVG, fold the table under it. Labels go in with textContent only. */
+  const NS = 'http://www.w3.org/2000/svg', lang = document.documentElement.lang || undefined;
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+  const txt = (parent, x, y, s, cls, anchor) => { const t = el('text', { x, y, class: cls || '', 'text-anchor': anchor || 'start' }, parent); t.textContent = s; return t; };
+  /* numbers: data-value wins; with <html lang="id"> the text reads 1.234.000 / 12,5% / Rp 1.234 / −5 */
+  const num = (c) => { const v = c.dataset.value, id = v == null && /^id(-|$)/i.test(lang || ''); let s = String(v ?? c.textContent); s = id ? s.replace(/−/g, '-').replace(/^\s*Rp\.?/i, '').replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.') : s.replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'); const n = parseFloat(s); return Number.isFinite(n) ? n : null; };
+  const fmt = (v, unit, compact) => (v == null ? '-' : v.toLocaleString(lang, compact && Math.abs(v) >= 10000 ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 })) + (unit || '');
+  const step = (r) => { const p = 10 ** Math.floor(Math.log10(r || 1)), m = r / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
+  const scale = (vals) => { const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals); const s = step((hi0 - lo0) / 4 || 1); const lo = Math.floor(lo0 / s) * s, hi = Math.ceil(hi0 / s) * s || s; const ticks = []; for (let v = lo; v <= hi + s / 2; v += s) ticks.push(+v.toFixed(10)); return { lo, hi, ticks }; };
+  const fit = (t, w) => { let s = t.textContent; while (s.length > 1 && t.getComputedTextLength() > w) { s = s.slice(0, -1); t.textContent = s + '…'; } };
+  const roundTop = (x, y0, w, h, r) => { r = Math.min(r, w / 2, Math.abs(h)); const y = y0 - h; return `M${x},${y0}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y0}Z`; };
+  const roundRight = (x, y, w, h, r) => { r = Math.min(r, h / 2, w); return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`; };
+
+  const tipOf = (fig) => fig.querySelector('.ch-tip') || Object.assign(fig.appendChild(document.createElement('div')), { className: 'ch-tip', hidden: true });
+  const showTip = (fig, svg, x, y, title, rows) => {
+    const t = tipOf(fig), h = document.createElement('div');
+    h.className = 't'; h.textContent = title; t.replaceChildren(h);
+    for (const [slot, val, name] of rows) {
+      const r = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
+      r.className = 'r s' + slot; b.textContent = val; s.textContent = name; r.append(i, b, s); t.append(r);
+    }
+    t.hidden = false;
+    const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), ox = sr.left - fr.left, oy = sr.top - fr.top;
+    t.style.left = Math.max(0, Math.min(ox + x + 12, fig.clientWidth - t.offsetWidth)) + 'px';
+    t.style.top = Math.max(0, Math.min(oy + y, fig.clientHeight - t.offsetHeight)) + 'px';
+  };
+  const hover = (fig, svg, node, x, y, title, rows, enter, leave) => {
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('aria-label', title + ': ' + rows.map((r) => r[2] + ' ' + r[1]).join(', '));
+    const on = () => { showTip(fig, svg, x, y, title, rows); if (enter) enter(); };
+    const off = () => { tipOf(fig).hidden = true; if (leave) leave(); };
+    node.addEventListener('pointerenter', on); node.addEventListener('focus', on);
+    node.addEventListener('pointerleave', off); node.addEventListener('blur', off);
+  };
+  const yAxis = (svg, sc, L, W, top, ph, unit) => {
+    for (const v of sc.ticks) {
+      const y = top + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph;
+      el('line', { x1: L, x2: W, y1: y, y2: y, class: v === 0 ? 'base' : 'grid' }, svg);
+      txt(svg, L - 8, y + 4, fmt(v, '', true), '', 'end');
+    }
+  };
+  const xLabels = (svg, cats, xAt, y, band) => { const every = Math.ceil(36 / Math.max(band, 1)); cats.forEach((c, j) => { if (j % every === 0) fit(txt(svg, xAt(j), y, c, '', 'middle'), band * every - 4); }); };
+
+  const draw = {
+    column(fig, svg, d, W, on, unit) {
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, H = ph + top + 24;
+      const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
+      yAxis(svg, sc, L, W, top, ph, unit);
+      const band = (W - L) / d.cats.length, bw = Math.max(2, Math.min(24, (band * 0.72 - 2 * (vis.length - 1)) / vis.length));
+      const y0 = top + ph - ((0 - sc.lo) / (sc.hi - sc.lo)) * ph, groups = [];
+      d.cats.forEach((c, j) => {
+        const g = el('g', {}, svg), x0 = L + band * j + (band - (bw * vis.length + 2 * (vis.length - 1))) / 2;
+        vis.forEach((s, k) => { const v = s.vals[j]; if (v == null) return; el('path', { class: 'bar s' + s.slot, d: roundTop(x0 + k * (bw + 2), y0, bw, (Math.max(v, 0) / (sc.hi - sc.lo)) * ph, 4) }, g); });
+        groups.push(g);
+        const hit = el('rect', { x: L + band * j, y: top, width: band, height: ph, class: 'hit' }, svg);
+        hover(fig, svg, hit, L + band * j + band / 2, top + 10, c, vis.map((s) => [s.slot, fmt(s.vals[j], unit), s.name]),
+          () => groups.forEach((o) => o !== g && o.classList.add('dim')), () => groups.forEach((o) => o.classList.remove('dim')));
+      });
+      xLabels(svg, d.cats, (j) => L + band * j + band / 2, top + ph + 18, band);
+      return H;
+    },
+    line(fig, svg, d, W, on, unit, area) {
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, R = 8, H = ph + top + 24, n = d.cats.length;
+      const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
+      yAxis(svg, sc, L, W, top, ph, unit);
+      const xAt = (j) => L + 8 + ((W - L - 16 - R) * j) / Math.max(n - 1, 1), yAt = (v) => top + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph;
+      for (const s of vis) {
+        const pts = s.vals.map((v, j) => (v == null ? null : [xAt(j), yAt(v)])).filter(Boolean);
+        if (!pts.length) continue;
+        const p = 'M' + pts.map((q) => q.join(',')).join('L');
+        if (area) el('path', { class: 'area s' + s.slot, d: p + `V${yAt(Math.max(sc.lo, 0))}H${pts[0][0]}Z` }, svg);
+        el('path', { class: 'line s' + s.slot, d: p }, svg);
+        const last = pts[pts.length - 1]; el('circle', { class: 'dot s' + s.slot, cx: last[0], cy: last[1], r: 4 }, svg);
+      }
+      const cross = el('line', { class: 'cross', y1: top, y2: top + ph, x1: -9, x2: -9 }, svg), hl = el('g', {}, svg);
+      const band = (W - L - 16 - R) / Math.max(n - 1, 1);
+      d.cats.forEach((c, j) => {
+        const x = xAt(j), hit = el('rect', { x: x - band / 2, y: top, width: band, height: ph, class: 'hit' }, svg);
+        hover(fig, svg, hit, x, top + 10, c, vis.map((s) => [s.slot, fmt(s.vals[j], unit), s.name]), () => {
+          cross.setAttribute('x1', x); cross.setAttribute('x2', x); hl.replaceChildren();
+          vis.forEach((s) => { if (s.vals[j] != null) el('circle', { class: 'dot s' + s.slot, cx: x, cy: yAt(s.vals[j]), r: 4 }, hl); });
+        }, () => { cross.setAttribute('x1', -9); cross.setAttribute('x2', -9); hl.replaceChildren(); });
+      });
+      xLabels(svg, d.cats, xAt, top + ph + 18, band);
+      return H;
+    },
+    bar(fig, svg, d, W, on, unit) {
+      const s = d.series[0], LW = Math.min(W * 0.35, 180), row = 30, max = Math.max(0, ...s.vals.filter((v) => v != null)) || 1, bw = W - LW - 56;
+      d.cats.forEach((c, j) => {
+        const y = j * row, v = s.vals[j], w = v == null ? 0 : (Math.max(v, 0) / max) * bw;
+        fit(txt(svg, 0, y + 19, c, 'lbl'), LW - 12);
+        if (w > 0) el('path', { class: 'bar s' + s.slot, d: roundRight(LW, y + 7, w, 16, 4) }, svg);
+        txt(svg, LW + w + 6, y + 19, fmt(v, unit), 'val');
+        hover(fig, svg, el('rect', { x: 0, y, width: W, height: row, class: 'hit' }, svg), LW + w, y + 4, c, [[s.slot, fmt(v, unit), s.name]]);
+      });
+      return d.cats.length * row + 4;
+    },
+    ring(fig, svg, d, W, on, unit) {
+      const rows = d.cats.slice(0, 3), size = 150, sw = 14, gap = 3, cx = size / 2, cy = size / 2;
+      rows.forEach((c, j) => {
+        /* no target column = out of 100; an unknown done or target ("-", empty, 0) draws an empty ring labelled "-" */
+        const v = d.series[0].vals[j], t = d.series[1] ? d.series[1].vals[j] : 100, ok = v != null && t > 0, slot = j + 1, r = size / 2 - sw / 2 - j * (sw + gap), C = 2 * Math.PI * r, p = ok ? Math.min(Math.max(v / t, 0), 1) : 0;
+        el('circle', { class: 'track s' + slot, cx, cy, r, 'stroke-width': sw }, svg);
+        if (p > 0) el('circle', { class: 'arc s' + slot, cx, cy, r, 'stroke-width': sw, 'stroke-dasharray': `${C * p} ${C}`, transform: `rotate(-90 ${cx} ${cy})` }, svg);
+        const lx = size + 24, ly = 24 + j * 44, pct = ok ? Math.round((v / t) * 100) + '%' : '-';
+        el('rect', { x: lx, y: ly - 10, width: 10, height: 10, rx: 3, class: 'bar s' + slot }, svg);
+        fit(txt(svg, lx + 18, ly, c, 'lbl'), W - lx - 70);
+        txt(svg, W, ly, pct, 'val', 'end');
+        txt(svg, lx + 18, ly + 17, fmt(v, unit) + ' / ' + fmt(t, unit));
+        hover(fig, svg, el('rect', { x: 0, y: ly - 20, width: W, height: 44, class: 'hit' }, svg), lx, ly - 14, c, [[slot, pct, fmt(v, unit) + ' / ' + fmt(t, unit)]]);
+      });
+      return Math.max(size, rows.length * 44 + 8);
+    },
+    parts(fig, svg, d, W, on, unit) {
+      const s = d.series[0], vals = s.vals.map((v) => Math.max(v || 0, 0)), sum = vals.reduce((a, b) => a + b, 0) || 1, h = 28;
+      let x = 0;
+      vals.forEach((v, j) => {
+        if (!v) return;
+        const w = (v / sum) * (W - 2 * (vals.filter(Boolean).length - 1)), slot = (j % 6) + 1, pct = Math.round((v / sum) * 100) + '%';
+        el('rect', { x, y: 0, width: w, height: h, rx: 4, class: 'bar s' + slot }, svg);
+        const t = txt(svg, x + 8, 18, pct, 'in s' + slot);
+        if (t.getComputedTextLength() > w - 14) t.remove();
+        hover(fig, svg, el('rect', { x, y: 0, width: w, height: h, class: 'hit' }, svg), x + w / 2, 0, d.cats[j], [[slot, fmt(v, unit) + ' · ' + pct, s.name]]);
+        x += w + 2;
+      });
+      return h;
+    },
+  };
+  draw.area = (...a) => draw.line(...a, true);
+
+  document.querySelectorAll('.chart[data-chart]').forEach((fig) => {
+    const type = fig.dataset.chart, table = fig.querySelector('table');
+    if (!draw[type] || !table) return;
+    const head = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children]).filter((r) => r.length);
+    const d = { cats: rows.map((r) => r[0].textContent.trim()), series: head.slice(1, 7).map((name, i) => ({ name, i, slot: i + 1, vals: rows.map((r) => (r[i + 1] ? num(r[i + 1]) : null)) })) };
+    if (!d.series.length || !d.cats.length) return; /* no thead, one column or no rows: leave the plain table */
+    const unit = fig.dataset.unit || '', on = d.series.map(() => true), multi = d.series.length > 1 && /^(column|line|area)$/.test(type);
+    const svg = el('svg', { class: 'ch-plot', role: 'group' });
+    const cap = fig.querySelector('figcaption'); if (cap) svg.setAttribute('aria-label', cap.textContent);
+    const legend = document.createElement('div'); legend.className = 'ch-legend';
+    const items = type === 'parts' ? d.cats.map((c, j) => [c, (j % 6) + 1]) : multi ? d.series.map((s) => [s.name, s.slot]) : [];
+    items.forEach(([name, slot], k) => {
+      const b = document.createElement(multi ? 'button' : 'span'), i = document.createElement('i');
+      b.className = 's' + slot; b.append(i, document.createTextNode(name));
+      if (multi) { b.type = 'button'; b.setAttribute('aria-pressed', 'true'); b.addEventListener('click', () => { if (on[k] && on.filter(Boolean).length === 1) return; on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); render(); }); }
+      legend.append(b);
+    });
+    const wrap = table.closest('.table-wrap') || table, det = document.createElement('details'), sum = document.createElement('summary'), body = document.createElement('div');
+    det.className = 'fold ch-data'; body.className = 'fold-body';
+    el('path', { d: 'M9 6l6 6-6 6' }, el('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, sum));
+    sum.append(fig.dataset.tableLabel || 'Data'); det.append(sum, body); body.append(wrap);
+    if (items.length) fig.prepend(legend, svg); else fig.prepend(svg);
+    fig.append(det);
+    let lastW = 0;
+    const render = () => {
+      const W = Math.round(fig.clientWidth); if (!W) return; lastW = W;
+      svg.replaceChildren(); tipOf(fig).hidden = true;
+      const H = draw[type](fig, svg, d, W, on, unit);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    };
+    render();
+    new ResizeObserver(() => { if (Math.round(fig.clientWidth) !== lastW) render(); }).observe(fig);
+  });
+
+  /* print: open every chart Data fold, close it again after */
+  const printOpened = [];
+  addEventListener('beforeprint', () => document.querySelectorAll('details.ch-data:not([open])').forEach((x) => { x.open = true; printOpened.push(x); }));
+  addEventListener('afterprint', () => printOpened.splice(0).forEach((x) => { x.open = false; }));
+
+  /* stat tile: arrow only when .delta starts with + or -, sparkline from data-trend="1,2,3" */
+  document.querySelectorAll('.key .delta').forEach((d) => { const m = d.textContent.match(/^\s*([+\-\u2212])\s*\d/); if (m) d.classList.add(m[1] === '+' ? 'up' : 'down'); });
+  document.querySelectorAll('.key[data-trend]').forEach((k) => {
+    const v = k.dataset.trend.split(',').map(Number).filter(Number.isFinite);
+    if (v.length < 2) return;
+    const svg = el('svg', { class: 'spark', 'aria-hidden': 'true' }, k), H = 32, lo = Math.min(...v), hi = Math.max(...v);
+    const y = (n) => H - 4 - ((n - lo) / (hi - lo || 1)) * (H - 8);
+    const paint = () => {
+      const W = Math.round(svg.getBoundingClientRect().width) || 100, x = (i) => 4 + (i * (W - 8)) / (v.length - 1);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren();
+      el('polyline', { class: 'sl', points: v.map((n, i) => `${x(i)},${y(n)}`).join(' ') }, svg);
+      el('circle', { class: 'sd', cx: x(v.length - 1), cy: y(v[v.length - 1]), r: 3.5 }, svg);
+    };
+    paint(); new ResizeObserver(paint).observe(svg);
+  });
+})();
+</script>
+</body>
+</html>

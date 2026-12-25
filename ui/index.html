@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma</title>
+<link rel="icon" type="image/svg+xml" href="/logos/sudut.svg" id="favicon">
+<meta name="color-scheme" content="light dark">
+<script>
+  // Apply the remembered theme before first paint so nothing flashes.
+  // ?palette=<id> and ?theme=light|dark force one (for screenshots); otherwise the saved palette (ac-palette) or mode (ac-theme).
+  try {
+    const DARK = ['luma-dark', 'dope', 'discord', 'spotify', 'one-dark'], LIGHT = ['luma-light', 'github-light', 'one-light', 'solarized-light', 'latte'];
+    const qs = new URLSearchParams(location.search), qp = qs.get('palette'), qt = qs.get('theme'), root = document.documentElement;
+    let p = qp || (qt ? null : localStorage.getItem('ac-palette'));
+    if (DARK.includes(p)) { root.dataset.theme = 'dark'; root.dataset.palette = p; }
+    else if (LIGHT.includes(p)) { root.dataset.theme = 'light'; root.dataset.palette = p; }
+    else { const t = qt || localStorage.getItem('ac-theme'); if (t === 'light' || t === 'dark') root.dataset.theme = t; }
+    // the last logo and accent (Settings > General; the server's copy wins once it loads, ui/settings.js applyBrand)
+    const acc = JSON.parse(localStorage.getItem('ac-accent') || 'null'); if (acc) for (const k in acc) root.style.setProperty(k, acc[k]);
+    const brand = JSON.parse(localStorage.getItem('ac-brand') || 'null'); if (brand?.fav) document.getElementById('favicon').href = brand.fav;
+    // a browser that never showed the deck, or a setup left part-way: the deck waits for /api/state, so it cannot flash before setup
+    if (!localStorage.getItem('ac-prefs') || localStorage.getItem('ac-setup') || sessionStorage.getItem('ac-setup-draft')) root.classList.add('ob-wait');
+  } catch {}
+  // In the desktop app (electron/) the window has no Windows title bar: the page draws its own.
+  if (window.lumaShell) document.documentElement.classList.add('shell-app');
+</script>
+<link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/office-art/rooms.css">
+</head>
+<body>
+<!-- The bar across the top: logo and the views as small icons, nothing else (then Windows' own buttons in the app).
+     What is status sits in the footer, .statusbar. -->
+<header class="titlebar" id="titlebar">
+  <div class="tb-left">
+    <span class="mark lu" id="tb-mark" aria-hidden="true" title="Luma"><svg viewBox="8 8 48 48" aria-hidden="true"><path fill="currentColor" d="M25 10H19A9 9 0 0 0 10 19V45A9 9 0 0 0 19 54H45A9 9 0 0 0 54 45V39A29 29 0 0 1 25 10Z"/><path style="fill:var(--lu-v)" d="M28 10H45A9 9 0 0 1 54 19V36A26 26 0 0 1 28 10Z"/></svg></span>
+    <nav class="tb-nav" aria-label="Views">
+      <button class="navbtn active" data-view="sessions" data-icon="layers" data-key="1"><span class="l">Sessions</span><span class="badge" id="badge-sessions"></span></button>
+      <button class="navbtn" data-view="projects" data-icon="briefcase" data-key="7"><span class="l">Projects</span></button>
+      <button class="navbtn" data-view="inbox" data-icon="inbox" data-key="2"><span class="l">Review inbox</span><span class="badge hot" id="badge-inbox"></span></button>
+      <button class="navbtn" data-view="teams" data-icon="flag" data-key="3"><span class="l">Teams</span><span class="badge" id="badge-teams"></span></button>
+      <button class="navbtn" data-view="crew" data-icon="users" data-key="4"><span class="l">Crew</span></button>
+      <button class="navbtn" data-view="machine" data-icon="monitor" data-key="5"><span class="l">On this machine</span><span class="badge" id="badge-machine"></span></button>
+      <button class="navbtn" data-view="settings" data-icon="sliders" data-key="6"><span class="l">Settings</span></button>
+    </nav>
+  </div>
+</header>
+<div class="app">
+
+  <main class="main">
+    <!-- Sessions -->
+    <section class="view" id="view-sessions">
+      <div class="col list">
+        <!-- The head is the search ("/" jumps to it) and New session; the tabs and project sit on one quiet line under it. -->
+        <div class="colhead sl-head">
+          <h2 class="sr">Sessions</h2>
+          <label class="mx-search sl-search"><span data-ico="search"></span><input type="search" id="session-q" placeholder="Search S-code, id or title" aria-label="Search sessions by code, id or title" aria-keyshortcuts="/" autocomplete="off" spellcheck="false"><kbd class="sl-key" title="Press / to search" aria-hidden="true">/</kbd></label>
+          <button class="btn icon primary" id="btn-new-session" type="button" data-icon="plus" title="New session" aria-label="New session"></button>
+        </div>
+        <div class="lbar">
+          <div class="seg" id="session-filter" aria-label="Show sessions">
+            <span class="thumb"></span>
+            <button data-f="all" class="on">All</button>
+            <button data-f="live" title="Sessions with an aura still working">Working<span class="cnt"></span></button>
+            <button data-f="check" title="Finished or waiting for you, and not opened since">To check<span class="cnt"></span></button>
+          </div>
+          <span class="lb-end">
+            <span class="cwd-pick pj-pick" title="Show the sessions of one project" hidden><span class="plogo s16 all" id="session-project-logo" aria-hidden="true"></span><select id="session-project" aria-label="Show sessions of" data-minw="260"></select></span>
+          </span>
+        </div>
+        <!-- The office lives only here (ui/office.js). Put away for good since its map button was taken out (12-20); the panel stays for a later way back in. -->
+        <section class="office-dock" id="office-dock" aria-label="Office" hidden>
+          <div class="od-head">
+            <button type="button" class="od-toggle" id="od-toggle" aria-expanded="true" aria-controls="od-body" title="Fold the office" aria-label="Fold the office"><span class="od-chev" data-icon="chevron"></span><b>Office</b></button>
+            <i class="od-dot" id="od-dot" hidden title="Someone is waiting for you"></i>
+            <span class="od-line" id="od-line"></span>
+            <button type="button" class="od-btn" id="od-open" data-icon="unfold" title="Show the office at its tallest" aria-label="Show the office at its tallest"></button>
+          </div>
+          <div class="od-body" id="od-body"></div>
+          <div class="od-grip" id="od-grip" role="separator" aria-orientation="horizontal" aria-label="Office height" tabindex="0" title="Drag to resize. Double-click to reset."></div>
+        </section>
+        <div id="session-list" class="rows"></div>
+      </div>
+      <div class="col detail" id="session-detail"></div>
+    </section>
+
+    <!-- Inbox -->
+    <section class="view hidden" id="view-inbox">
+      <div class="col list">
+        <div class="colhead">
+          <h2>Review inbox</h2>
+          <div class="seg" id="inbox-filter">
+            <span class="thumb"></span>
+            <button data-f="pending" class="on">Pending</button>
+            <button data-f="resolved">Resolved</button>
+          </div>
+        </div>
+        <div id="review-list" class="rows"></div>
+      </div>
+      <div class="col detail" id="review-detail"></div>
+    </section>
+
+    <!-- Teams: lineups with their own models and a budget -->
+    <section class="view hidden" id="view-teams">
+      <div class="col list">
+        <div class="colhead">
+          <h2>Teams</h2>
+          <button class="btn sm" id="btn-new-team" data-icon="plus" title="New team"><span class="l">New team</span></button>
+        </div>
+        <div id="team-list" class="rows"></div>
+      </div>
+      <div class="col detail" id="team-detail"></div>
+    </section>
+
+    <!-- Projects: the Galeri of every project at #projects; inside one, a rail of logos, a hero with tabs, the tab's pane (ui/projects.js) -->
+    <section class="view hidden" id="view-projects" data-focus="tree">
+      <div class="pjg" id="project-gallery" hidden></div>
+      <nav class="pj-rail" id="project-rail" aria-label="Projects"></nav>
+      <div class="col detail pj-main">
+        <div class="pj-top" id="project-top" hidden></div>
+        <div class="pj-pane" id="project-detail"></div>
+      </div>
+    </section>
+
+    <!-- Crew: nakama and classes -->
+    <section class="view hidden" id="view-crew">
+      <div class="col list"></div><!-- shown only while the Explorer panel sits in it -->
+      <div class="col detail">
+        <div class="au-top">
+          <div class="seg" id="crew-tab">
+            <span class="thumb"></span>
+            <button data-t="nakama" class="on">Auras</button>
+            <button data-t="classes">Classes</button>
+          </div>
+          <nav id="crew-dock" aria-label="Auras"></nav>
+          <button class="btn sm" id="btn-new-crew" data-icon="plus" title="New aura"><span class="l">New aura</span></button>
+        </div>
+        <div id="crew-detail"></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="view one hidden" id="view-settings">
+      <div class="col wide" id="settings-body"></div>
+    </section>
+
+    <!-- Machine -->
+    <section class="view one hidden" id="view-machine">
+      <div class="col wide machine">
+        <div class="dhead">
+          <div>
+            <h2 class="t-head">Sessions on this machine</h2>
+            <div class="who">Every Claude Code session from the last 24 hours, whichever tool started it. Read only.</div>
+          </div>
+        </div>
+        <div class="mx-bar">
+          <div class="mx-sum" id="mx-sum"></div>
+          <div class="mx-tools">
+            <label class="mx-search"><span data-ico="search"></span><input type="search" id="mx-q" placeholder="Search title, folder or text" aria-label="Search sessions" autocomplete="off"></label>
+            <div class="seg" id="mx-filter">
+              <span class="thumb"></span>
+              <button data-f="all" class="on">All</button>
+              <button data-f="live">Live</button>
+            </div>
+          </div>
+        </div>
+        <div id="external-list"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- The footer, as in a code editor (design/status-bar-2026-12-22): on the left plan usage as a percent (hover for the detail) and,
+     only while the server does not answer, the connection; on the right sharing and the theme. The ids are from when these sat in
+     the title bar. -->
+<footer class="statusbar" id="statusbar" aria-label="Status bar">
+  <div class="sb-side">
+    <div class="tb-usage" id="tb-usage" hidden></div>
+    <div id="conn" class="conn wait" role="status"><span class="dot"></span><span class="t"></span></div>
+  </div>
+  <div class="sb-side end">
+    <button class="tb-ug tb-share" id="tb-share" type="button" hidden></button>
+    <button class="sb-theme" id="btn-theme" type="button" title="Switch theme" aria-label="Switch theme"></button>
+  </div>
+</footer>
+
+<!-- First-run setup and "Run setup again" (ui/js/onboarding.js): filled only while it shows -->
+<main class="ob" id="ob" aria-label="Set up Luma" hidden></main>
+
+<div class="toasts" id="toasts"></div>
+<script src="/refs.js"></script>
+<script src="/explorer.js"></script>
+<script src="/commands.js"></script>
+<script src="/office-art/art.js"></script>
+<script src="/office.js"></script>
+<script src="/dash.js"></script>
+<script src="/settings.js"></script>
+<script src="/mods.js"></script>
+<script src="/projects.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/markdown.js"></script>
+<script src="/js/viewer.js"></script>
+<script src="/js/pageview.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/theme.js"></script>
+<script src="/js/gemini.js"></script>
+<script src="/js/connect.js"></script>
+<script src="/js/nav.js"></script>
+<script src="/js/sessions.js"></script>
+<script src="/js/session-detail.js"></script>
+<script src="/js/transcript.js"></script>
+<script src="/js/chat.js"></script>
+<script src="/js/session-map.js"></script>
+<script src="/js/plans.js"></script>
+<script src="/js/plan-groups.js"></script>
+<script src="/js/new-session.js"></script>
+<script src="/js/composer.js"></script>
+<script src="/js/inbox.js"></script>
+<script src="/js/inbox-handin.js"></script>
+<script src="/js/inbox-review.js"></script>
+<script src="/js/crew.js"></script>
+<script src="/js/teams.js"></script>
+<script src="/js/machine.js"></script>
+<script src="/js/onboarding-providers.js"></script>
+<script src="/js/onboarding-project.js"></script>
+<script src="/js/onboarding.js"></script>
+<script src="/js/controls.js"></script>
+<script src="/js/picker.js"></script>
+<script src="/js/quickopen.js"></script>
+<script src="/js/dev.js"></script>
+<script src="/js/sitemap-layout.js"></script>
+<script src="/js/sitemap.js"></script>
+<script src="/js/sitemap-export.js"></script>
+<script src="/js/boot.js"></script>
+</body>
+</html>

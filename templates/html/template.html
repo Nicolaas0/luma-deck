@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>[[Document title]]</title>
+<style>
+/* Luma house HTML style: compact soft panels, Notion-like colour and lines. Tokens first, components use tokens only.
+   If you change this block, change it in template.html AND guide.html (byte-identical), then run: node check-style.cjs */
+:root {
+  color-scheme: light;
+  /* colour: canvas, panels, surfaces, lines (warm Notion greys) */
+  --canvas: #F7F7F5;           /* page background behind the panels */
+  --page: #FFFFFF;             /* panels and floating tiles */
+  --surface: #F5F5F3;          /* cards, callouts, code inside a panel */
+  --line: #EAEAE8;
+  /* colour: text */
+  --ink: #37352F;
+  --ink-2: #55534E;            /* lead and card text */
+  --muted: #6E6D69;
+  --faint: #91908C;            /* marks only (hollow dots, sparklines), never text */
+  /* colour: accent (Notion blue). --accent for fills and marks. --accent-text for links, buttons, blue text. */
+  --accent: #2383E2;
+  --accent-text: #1A6DBF;
+  --accent-on: #FFFFFF;        /* text on a solid --accent-text fill */
+  --accent-tint: #E7F3F8;      /* pill, hot card */
+  --ring: #C9E0F5;
+  /* colour: status. Mark colour (dot, icon) + tint (background). Text on a tint stays --ink. */
+  --done: #448361;   --done-tint: #EDF3EC;
+  --amber: #B07A1A;  --amber-tint: #FBF3DB;
+  --risk: #D44C47;   --risk-tint: #FDEBEC;
+  /* colour: chart series, fixed order (Apple system hues; checked for colour blindness) */
+  --c1: #007AFF; --c2: #FF9500; --c3: #30B0C7; --c4: #FF2D55; --c5: #AF52DE; --c6: #34C759;
+  /* type */
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, monospace;
+  /* spacing, radius, depth, motion */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+  --radius: 6px;               /* cards, callouts, code, buttons */
+  --radius-lg: 12px;           /* panels, floating tiles, dialog */
+  --radius-pill: 999px;
+  --shadow: 0 0 0 1px rgb(15 15 15 / 0.05), 0 2px 4px rgb(15 15 15 / 0.04);
+  --shadow-pop: 0 0 0 1px rgb(15 15 15 / 0.05), 0 3px 6px rgb(15 15 15 / 0.10), 0 9px 24px rgb(15 15 15 / 0.20);
+  --measure: 760px;
+  --motion: 200ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
+    --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
+    --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
+    --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
+    --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
+  }
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
+  --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
+  --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
+  --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
+  --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
+}
+
+/* base: grey canvas, every top-level section is a white panel */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.6 var(--font); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+.doc { max-width: var(--measure); margin: 0 auto; padding: var(--s6) var(--s5) var(--s7); }
+.doc > section { background: var(--page); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--s5) calc(var(--s5) + var(--s1)); margin: var(--s3) 0; }
+.doc > section > :first-child { margin-top: 0; }
+.doc > section > :last-child { margin-bottom: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--ink); }
+strong, b { font-weight: 600; }
+
+/* header, lead, headings: semibold, tight */
+.doc-head { margin-bottom: var(--s4); }
+h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 var(--s3); }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: var(--s6) 0 var(--s3); }
+h2 .n { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+h3 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: var(--s5) 0 var(--s2); }
+.meta, figcaption, .small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.lead { font-size: 18px; line-height: 1.55; color: var(--ink-2); margin: 0 0 var(--s5); }
+
+/* prose */
+p { margin: 0 0 var(--s3); }
+ul, ol { margin: 0 0 var(--s3); padding-left: var(--s5); }
+li { margin: var(--s1) 0; }
+blockquote { margin: var(--s4) 0; padding: 0 0 0 var(--s4); border-left: 3px solid var(--ink); }
+blockquote p:last-child { margin-bottom: 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: var(--s5) 0; }
+
+/* code */
+code { font-family: var(--mono); font-size: 0.85em; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0.15em 0.4em; border-radius: 4px; }
+pre { background: var(--surface); border-radius: var(--radius); padding: var(--s3) var(--s4); margin: var(--s3) 0; overflow-x: auto; font: 13px/1.55 var(--mono); }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* table: wrap it so it scrolls inside its own box */
+.table-wrap { overflow-x: auto; margin: var(--s3) 0; }
+table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-size: 12px; font-weight: 500; }
+tr:last-child td { border-bottom: 0; }
+.num { text-align: right; }
+
+/* callouts: note, risk, decision (Notion-style tinted blocks) */
+.callout { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s3) 0; }
+.callout.risk { background: var(--risk-tint); }
+.callout.decision { background: var(--amber-tint); }
+.callout > svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
+.callout.risk > svg { color: var(--risk); }
+.callout.decision > svg { color: var(--amber); }
+.callout p { margin: 0; }
+
+/* options with one recommended */
+.options { list-style: none; padding: 0; margin: var(--s3) 0; }
+.option { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s2) 0; }
+.option::before { content: ""; flex: none; width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; border: 2px solid var(--faint); }
+.option.recommended { background: var(--page); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.option.recommended::before { background: var(--accent); border-color: var(--accent); }
+.option p { margin: 0; }
+.option .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 600; }
+
+/* timeline / steps */
+.steps { list-style: none; padding: 0; margin: var(--s4) 0; }
+.steps li { position: relative; margin: 0; padding: 0 0 var(--s4) 32px; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); background: var(--page); }
+.steps li::after { content: ""; position: absolute; left: 6px; top: 24px; bottom: 4px; width: 2px; background: var(--line); }
+.steps li:last-child::after { display: none; }
+.steps li.done::before { background: var(--accent); border-color: var(--accent); }
+.steps li.done::after { background: var(--accent); }
+.steps li.current::before { background: var(--accent); border-color: var(--accent); outline: 4px solid var(--ring); }
+.steps p { margin: 0; }
+.steps .when { color: var(--muted); font-size: 13px; }
+
+/* dialogue: question right, answer left */
+.dialogue { display: flex; flex-direction: column; gap: var(--s3); margin: var(--s4) 0; }
+.dialogue .who { margin: 0; color: var(--muted); font-size: 13px; }
+.dialogue .q { align-self: flex-end; max-width: 85%; background: var(--surface); border-radius: var(--radius-lg); padding: var(--s3) var(--s4); }
+.dialogue .q p:last-child, .dialogue .a p:last-child { margin-bottom: 0; }
+.dialogue .a { display: flex; gap: var(--s3); }
+.dialogue .a::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; background: var(--accent); }
+
+/* figure */
+figure { margin: var(--s5) 0; }
+figure > img, figure > svg { display: block; max-width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); }
+figcaption { margin-top: var(--s2); }
+
+/* figure zoom: figure.fig > button.zoom > img or svg, then figcaption. Opens in dialog.lightbox (script at the end of body). */
+.fig .zoom { display: block; width: 100%; padding: 0; border: 0; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: zoom-in; border-radius: var(--radius); overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--motion) ease; }
+.fig .zoom > img, .fig .zoom > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.fig .zoom > svg { width: 100%; }
+.fig .zoom:hover { box-shadow: var(--shadow-pop); }
+.lightbox { width: 96vw; max-width: 96vw; max-height: 96vh; padding: var(--s6) var(--s4) var(--s4); border: 0; border-radius: var(--radius-lg); background: var(--page); color: var(--ink); box-shadow: var(--shadow-pop); }
+.lightbox::backdrop { background: color-mix(in srgb, var(--canvas) 85%, transparent); }
+.lightbox .lb-media > img { display: block; max-width: 100%; max-height: 85vh; width: auto; height: auto; margin: 0 auto; object-fit: contain; }
+.lightbox .lb-media > svg { display: block; width: 100%; height: auto; max-height: 85vh; }
+.lightbox .lb-cap { margin: var(--s2) 0 0; }
+.lightbox .lb-close { position: absolute; top: var(--s1); right: var(--s1); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+.lightbox .lb-close:hover { background: var(--surface); color: var(--ink); }
+.lightbox .lb-close svg { width: 18px; height: 18px; }
+
+/* chips, pill, status tags (Notion-style: tinted pill, dark text, coloured dot) */
+.chip { display: inline-flex; align-items: baseline; gap: 2px; border-radius: 4px; background: var(--surface); padding: 1px var(--s2); font-size: 13px; }
+.chip .ext { color: var(--muted); }
+.pill, .status { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); padding: 0 var(--s2); font-size: 12px; font-weight: 500; line-height: 1.7; white-space: nowrap; background: var(--accent-tint); color: var(--ink); }
+.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--accent)); }
+.status.done { background: var(--done-tint); --dot: var(--done); }
+.status.open { background: var(--amber-tint); --dot: var(--amber); }
+.status.risk { background: var(--risk-tint); --dot: var(--risk); }
+
+/* fold for appendices */
+details.fold { border-radius: var(--radius); background: var(--surface); margin: var(--s2) 0; }
+details.fold summary { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); cursor: pointer; font-weight: 500; list-style: none; }
+details.fold summary::-webkit-details-marker { display: none; }
+details.fold summary svg { width: 16px; height: 16px; color: var(--muted); transition: transform var(--motion) ease; }
+details.fold[open] summary svg { transform: rotate(90deg); }
+details.fold .fold-body { padding: 0 var(--s3) var(--s3); animation: fold-in var(--motion) ease; }
+details.fold .fold-body > :last-child { margin-bottom: 0; }
+@keyframes fold-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* sources and footnotes */
+.sources { color: var(--muted); font-size: 13px; line-height: 1.5; padding-left: var(--s5); }
+sup { line-height: 0; }
+
+/* key numbers and stat tiles: real figures only. On the canvas they float as white tiles.
+   Optional: .delta (good/bad) and data-trend="3,4,5" for a sparkline drawn by the script. */
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); margin: var(--s3) 0; }
+.key { border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); }
+.doc > .keys > .key { border-radius: var(--radius-lg); background: var(--page); box-shadow: var(--shadow); padding: var(--s4) var(--s5); }
+.key .label { display: block; color: var(--muted); font-size: 13px; }
+.key .value { display: block; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
+.key .delta { display: block; color: var(--muted); font-size: 12px; }
+.key .delta.up::before { content: "\2191"; margin-right: 4px; font-weight: 600; }
+.key .delta.down::before { content: "\2193"; margin-right: 4px; font-weight: 600; }
+.key .delta.good::before { color: var(--done); }
+.key .delta.bad::before { color: var(--risk); }
+.key .spark { display: block; width: 100%; height: 32px; margin-top: var(--s2); overflow: visible; }
+.spark .sl { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark .sd { fill: var(--accent); stroke: var(--page); stroke-width: 2; }
+
+/* charts: figure.chart[data-chart] holds a .table-wrap table + figcaption. The script draws the chart from the table
+   and folds the table under it. Types: column, line, area, bar, ring, parts. Optional: data-unit, data-table-label. */
+.chart { position: relative; margin: var(--s5) 0; }
+.chart > .ch-plot { border-radius: 0; box-shadow: none; }
+.s1 { --c: var(--c1); --on: #FFFFFF; } .s2 { --c: var(--c2); --on: #1C1C1C; } .s3 { --c: var(--c3); --on: #1C1C1C; }
+.s4 { --c: var(--c4); --on: #FFFFFF; } .s5 { --c: var(--c5); --on: #FFFFFF; } .s6 { --c: var(--c6); --on: #1C1C1C; }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 2px var(--s3); margin: 0 0 var(--s2); }
+.ch-legend > * { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink-2); font: 500 13px/1.5 var(--font); }
+.ch-legend button { cursor: pointer; border-radius: 4px; }
+.ch-legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.ch-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.ch-legend button[aria-pressed="false"] i { background: var(--line); }
+.ch-plot { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font); }
+.ch-plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ch-plot text.lbl { fill: var(--ink); font-size: 13px; }
+.ch-plot text.val { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.ch-plot text.in { fill: var(--on); font-size: 12px; font-weight: 600; }
+.ch-plot .grid { stroke: var(--line); stroke-width: 1; }
+.ch-plot .base { stroke: var(--faint); stroke-width: 1; }
+.ch-plot .bar { fill: var(--c); transition: opacity var(--motion) ease; }
+.ch-plot .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-plot .area { fill: var(--c); opacity: 0.12; }
+.ch-plot .dot { fill: var(--c); stroke: var(--page); stroke-width: 2; }
+.ch-plot .track { fill: none; stroke: var(--c); opacity: 0.18; }
+.ch-plot .arc { fill: none; stroke: var(--c); stroke-linecap: round; }
+.ch-plot .cross { stroke: var(--faint); stroke-width: 1; }
+.ch-plot .hit { fill: transparent; outline: none; }
+.ch-plot .hit:focus-visible { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ch-plot .dim { opacity: 0.35; }
+.ch-tip { position: absolute; z-index: 2; pointer-events: none; min-width: 120px; max-width: 260px; background: var(--page); color: var(--ink); border-radius: var(--radius); box-shadow: var(--shadow-pop); padding: var(--s2) var(--s3); font-size: 13px; line-height: 1.45; }
+.ch-tip .t { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.ch-tip .r { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.ch-tip .r i { flex: none; width: 10px; height: 2px; border-radius: 1px; background: var(--c); }
+.ch-tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ch-tip .r span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.chart > figcaption { margin-top: var(--s1); }
+.chart .ch-data { margin-top: var(--s2); background: none; }
+.chart .ch-data summary { padding: var(--s1) 0; color: var(--muted); font-size: 13px; }
+.chart .ch-data .fold-body { padding: 0; }
+
+/* wide layer: only for visual pages with cards. Plain reports stay at the normal column. */
+.doc.wide { max-width: 1200px; }
+.narrow { max-width: 780px; }
+.grid { display: grid; gap: var(--s3); margin: var(--s3) 0; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { border-radius: var(--radius); background: var(--surface); padding: var(--s4) var(--s5); }
+.card.soft { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.card.hot { background: var(--accent-tint); }
+.doc > .grid > .card:not(.soft):not(.hot) { background: var(--page); box-shadow: var(--shadow); }
+.card h3 { margin: var(--s2) 0 var(--s1); font-size: 15px; }
+.card p { margin: 0 0 var(--s2); font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+.tag, .card .tag { display: inline-block; margin: 0; border-radius: 4px; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0 6px; font-size: 12px; line-height: 1.6; font-weight: 500; color: var(--ink-2); }
+.tag.hot { background: var(--page); color: var(--accent-text); }
+@media (max-width: 1000px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+/* primary button: one at most, not used in the document skeleton */
+.btn { display: inline-flex; align-items: center; gap: var(--s2); border: 0; border-radius: var(--radius); background: var(--accent-text); color: var(--accent-on); font: 500 14px/1.2 var(--font); padding: 6px var(--s3); min-height: 32px; cursor: pointer; transition: opacity var(--motion) ease; }
+.btn:hover { opacity: 0.9; }
+
+/* guide helpers (used by guide.html only) */
+.sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); vertical-align: middle; margin-right: var(--s2); }
+.hex { font-family: var(--mono); font-size: 13px; }
+.scale-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s4); border-bottom: 1px solid var(--line); padding: var(--s2) 0; }
+.scale-row:last-child { border-bottom: 0; }
+.scale-row > .meta { flex: none; width: 9em; }
+.space-bar { height: 10px; background: var(--accent); border-radius: 2px; flex: none; }
+.radius-demo { width: 72px; height: 48px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.sample { border-top: 1px solid var(--line); padding-top: var(--s4); margin-top: var(--s4); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+@media (max-width: 480px) {
+  .doc { padding: var(--s5) var(--s3) var(--s6); }
+  .doc > section { padding: var(--s4); }
+  h1 { font-size: 26px; }
+  .lead { font-size: 17px; }
+  .dialogue .q { max-width: 100%; }
+}
+
+@media print {
+  :root:root:root { --canvas: #fff; --page: #fff; --surface: #fff; --line: #999; --ink: #000; --ink-2: #000; --muted: #000; --faint: #666; --accent: #000; --accent-text: #000; --accent-on: #fff; --accent-tint: #fff; --ring: #fff; --amber: #000; --amber-tint: #fff; --done: #000; --done-tint: #fff; --risk: #000; --risk-tint: #fff; --shadow: none; --shadow-pop: none; }
+  body { font-size: 11pt; background: #fff; color: #000; }
+  .doc, .doc.wide { max-width: none; padding: 0; }
+  .doc > section { padding: 0; margin: var(--s5) 0; border-radius: 0; }
+  .callout, .option, .card, .key, details.fold, .chip { border: 1px solid #999; }
+  pre { border: 1px solid #999; white-space: pre-wrap; }
+  .dialogue .q, .pill, .status, code { background: none; }
+  .pill, .status { border: 1px solid #000; }
+  a { color: #000; }
+  a[href]:not([href^="#"])::after { content: " (" attr(href) ")"; font-size: 0.85em; }
+  .callout, .option, .key, .card, .chart, tr, figure, .dialogue > * { break-inside: avoid; }
+  .steps li::before, .steps li::after, .dialogue .a::before, .option::before, .ch-plot, .ch-legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  details.fold > .fold-body { display: block; }
+  details.fold::details-content { content-visibility: visible; }
+  .chart .ch-data { border: 0; }
+  dialog.lightbox, .ch-tip { display: none; }
+}
+</style>
+</head>
+<body>
+<!-- Keep the <style> block, the lightbox dialog and the template script (zoom + charts) as they are. No second style block, no inline style attributes. Delete content you do not use. Components: DESIGN-GUIDE.md and guide.html. -->
+<main class="doc">
+
+<header class="doc-head">
+  <h1>[[Document title]]</h1>
+  <!-- status class: done, open or risk -->
+  <p class="meta"><span>[[Date]]</span> · <span>[[Who wrote it]]</span> · <span class="status open">[[Status]]</span></p>
+</header>
+
+<!-- Answer first: the one thing the owner must know, in two or three sentences. -->
+<p class="lead">[[Answer first: the result, the decision needed, or the main finding.]]</p>
+
+<!-- Each h2 part goes in its own <section>: it shows as a white panel on the grey canvas. -->
+<section>
+  <h2>[[Section heading]]</h2>
+  <p>[[Short paragraph. Plain words. One idea.]]</p>
+
+  <!-- Tables stay inside .table-wrap. Numbers: class="num". -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>[[Column A]]</th><th>[[Column B]]</th><th class="num">[[Number]]</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>[[Row 1]]</td><td>[[Value]]</td><td class="num">[[0]]</td></tr>
+        <tr><td>[[Row 2]]</td><td>[[Value]]</td><td class="num">[[0]]</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Every image: this zoomable figure. Image file next to the report (relative path) or inline <svg>. Alt text and a one-line caption are required. -->
+  <figure class="fig">
+    <button type="button" class="zoom" aria-label="Enlarge image"><img src="[[image-file.png]]" alt="[[What the image shows]]"></button>
+    <figcaption>[[One line: what to look at.]]</figcaption>
+  </figure>
+
+  <!-- Charts: a normal table inside figure.chart; the template script draws it. data-chart: column, line, area, bar, ring, parts. Caption required. -->
+  <figure class="chart" data-chart="column">
+    <div class="table-wrap"><table>
+      <thead><tr><th>[[Period]]</th><th class="num">[[Series name]]</th></tr></thead>
+      <tbody>
+        <tr><td>[[W1]]</td><td class="num">[[3]]</td></tr>
+        <tr><td>[[W2]]</td><td class="num">[[5]]</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption>[[One line: what to see.]]</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <ol class="sources">
+    <li>[[Source name or file path]]</li>
+    <li><a href="[[https://link]]">[[Source name]]</a></li>
+  </ol>
+</section>
+
+</main>
+
+<!-- Figure zoom: keep this dialog and script exactly as they are. -->
+<dialog class="lightbox" aria-label="Enlarged image">
+  <button type="button" class="lb-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="lb-media"></div>
+  <p class="lb-cap small"></p>
+</dialog>
+<script>
+/* Luma template script: figure zoom + charts. Same in every document. Do not change. No external requests. */
+(() => {
+  /* figure zoom */
+  const lb = document.querySelector('dialog.lightbox');
+  if (lb && lb.showModal) {
+    const media = lb.querySelector('.lb-media'), cap = lb.querySelector('.lb-cap');
+    let from = null;
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.fig .zoom');
+      const src = btn && btn.querySelector('img, svg');
+      if (!src) return;
+      const fc = btn.closest('.fig').querySelector('figcaption');
+      media.replaceChildren(src.cloneNode(true));
+      cap.textContent = fc ? fc.textContent : '';
+      cap.hidden = !fc;
+      from = btn;
+      lb.showModal();
+    });
+    lb.addEventListener('click', (e) => { if (!e.target.closest('.lb-media > *')) lb.close(); });
+    lb.addEventListener('close', () => { media.replaceChildren(); if (from) from.focus(); });
+  }
+
+  /* charts: read the table, draw SVG, fold the table under it. Labels go in with textContent only. */
+  const NS = 'http://www.w3.org/2000/svg', lang = document.documentElement.lang || undefined;
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+  const txt = (parent, x, y, s, cls, anchor) => { const t = el('text', { x, y, class: cls || '', 'text-anchor': anchor || 'start' }, parent); t.textContent = s; return t; };
+  /* numbers: data-value wins; with <html lang="id"> the text reads 1.234.000 / 12,5% / Rp 1.234 / −5 */
+  const num = (c) => { const v = c.dataset.value, id = v == null && /^id(-|$)/i.test(lang || ''); let s = String(v ?? c.textContent); s = id ? s.replace(/−/g, '-').replace(/^\s*Rp\.?/i, '').replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.') : s.replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'); const n = parseFloat(s); return Number.isFinite(n) ? n : null; };
+  const fmt = (v, unit, compact) => (v == null ? '-' : v.toLocaleString(lang, compact && Math.abs(v) >= 10000 ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 })) + (unit || '');
+  const step = (r) => { const p = 10 ** Math.floor(Math.log10(r || 1)), m = r / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
+  const scale = (vals) => { const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals); const s = step((hi0 - lo0) / 4 || 1); const lo = Math.floor(lo0 / s) * s, hi = Math.ceil(hi0 / s) * s || s; const ticks = []; for (let v = lo; v <= hi + s / 2; v += s) ticks.push(+v.toFixed(10)); return { lo, hi, ticks }; };
+  const fit = (t, w) => { let s = t.textContent; while (s.length > 1 && t.getComputedTextLength() > w) { s = s.slice(0, -1); t.textContent = s + '…'; } };
+  const roundTop = (x, y0, w, h, r) => { r = Math.min(r, w / 2, Math.abs(h)); const y = y0 - h; return `M${x},${y0}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y0}Z`; };
+  const roundRight = (x, y, w, h, r) => { r = Math.min(r, h / 2, w); return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`; };
+
+  const tipOf = (fig) => fig.querySelector('.ch-tip') || Object.assign(fig.appendChild(document.createElement('div')), { className: 'ch-tip', hidden: true });
+  const showTip = (fig, svg, x, y, title, rows) => {
+    const t = tipOf(fig), h = document.createElement('div');
+    h.className = 't'; h.textContent = title; t.replaceChildren(h);
+    for (const [slot, val, name] of rows) {
+      const r = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
+      r.className = 'r s' + slot; b.textContent = val; s.textContent = name; r.append(i, b, s); t.append(r);
+    }
+    t.hidden = false;
+    const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), ox = sr.left - fr.left, oy = sr.top - fr.top;
+    t.style.left = Math.max(0, Math.min(ox + x + 12, fig.clientWidth - t.offsetWidth)) + 'px';
+    t.style.top = Math.max(0, Math.min(oy + y, fig.clientHeight - t.offsetHeight)) + 'px';
+  };
+  const hover = (fig, svg, node, x, y, title, rows, enter, leave) => {
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('aria-label', title + ': ' + rows.map((r) => r[2] + ' ' + r[1]).join(', '));
+    const on = () => { showTip(fig, svg, x, y, title, rows); if (enter) enter(); };
+    const off = () => { tipOf(fig).hidden = true; if (leave) leave(); };
+    node.addEventListener('pointerenter', on); node.addEventListener('focus', on);
+    node.addEventListener('pointerleave', off); node.addEventListener('blur', off);
+  };
+  const yAxis = (svg, sc, L, W, top, ph, unit) => {
+    for (const v of sc.ticks) {
+      const y = top + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph;
+      el('line', { x1: L, x2: W, y1: y, y2: y, class: v === 0 ? 'base' : 'grid' }, svg);
+      txt(svg, L - 8, y + 4, fmt(v, '', true), '', 'end');
+    }
+  };
+  const xLabels = (svg, cats, xAt, y, band) => { const every = Math.ceil(36 / Math.max(band, 1)); cats.forEach((c, j) => { if (j % every === 0) fit(txt(svg, xAt(j), y, c, '', 'middle'), band * every - 4); }); };
+
+  const draw = {
+    column(fig, svg, d, W, on, unit) {
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, H = ph + top + 24;
+      const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
+      yAxis(svg, sc, L, W, top, ph, unit);
+      const band = (W - L) / d.cats.length, bw = Math.max(2, Math.min(24, (band * 0.72 - 2 * (vis.length - 1)) / vis.length));
+      const y0 = top + ph - ((0 - sc.lo) / (sc.hi - sc.lo)) * ph, groups = [];
+      d.cats.forEach((c, j) => {
+        const g = el('g', {}, svg), x0 = L + band * j + (band - (bw * vis.length + 2 * (vis.length - 1))) / 2;
+        vis.forEach((s, k) => { const v = s.vals[j]; if (v == null) return; el('path', { class: 'bar s' + s.slot, d: roundTop(x0 + k * (bw + 2), y0, bw, (Math.max(v, 0) / (sc.hi - sc.lo)) * ph, 4) }, g); });
+        groups.push(g);
+        const hit = el('rect', { x: L + band * j, y: top, width: band, height: ph, class: 'hit' }, svg);
+        hover(fig, svg, hit, L + band * j + band / 2, top + 10, c, vis.map((s) => [s.slot, fmt(s.vals[j], unit), s.name]),
+          () => groups.forEach((o) => o !== g && o.classList.add('dim')), () => groups.forEach((o) => o.classList.remove('dim')));
+      });
+      xLabels(svg, d.cats, (j) => L + band * j + band / 2, top + ph + 18, band);
+      return H;
+    },
+    line(fig, svg, d, W, on, unit, area) {
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, R = 8, H = ph + top + 24, n = d.cats.length;
+      const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
+      yAxis(svg, sc, L, W, top, ph, unit);
+      const xAt = (j) => L + 8 + ((W - L - 16 - R) * j) / Math.max(n - 1, 1), yAt = (v) => top + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph;
+      for (const s of vis) {
+        const pts = s.vals.map((v, j) => (v == null ? null : [xAt(j), yAt(v)])).filter(Boolean);
+        if (!pts.length) continue;
+        const p = 'M' + pts.map((q) => q.join(',')).join('L');
+        if (area) el('path', { class: 'area s' + s.slot, d: p + `V${yAt(Math.max(sc.lo, 0))}H${pts[0][0]}Z` }, svg);
+        el('path', { class: 'line s' + s.slot, d: p }, svg);
+        const last = pts[pts.length - 1]; el('circle', { class: 'dot s' + s.slot, cx: last[0], cy: last[1], r: 4 }, svg);
+      }
+      const cross = el('line', { class: 'cross', y1: top, y2: top + ph, x1: -9, x2: -9 }, svg), hl = el('g', {}, svg);
+      const band = (W - L - 16 - R) / Math.max(n - 1, 1);
+      d.cats.forEach((c, j) => {
+        const x = xAt(j), hit = el('rect', { x: x - band / 2, y: top, width: band, height: ph, class: 'hit' }, svg);
+        hover(fig, svg, hit, x, top + 10, c, vis.map((s) => [s.slot, fmt(s.vals[j], unit), s.name]), () => {
+          cross.setAttribute('x1', x); cross.setAttribute('x2', x); hl.replaceChildren();
+          vis.forEach((s) => { if (s.vals[j] != null) el('circle', { class: 'dot s' + s.slot, cx: x, cy: yAt(s.vals[j]), r: 4 }, hl); });
+        }, () => { cross.setAttribute('x1', -9); cross.setAttribute('x2', -9); hl.replaceChildren(); });
+      });
+      xLabels(svg, d.cats, xAt, top + ph + 18, band);
+      return H;
+    },
+    bar(fig, svg, d, W, on, unit) {
+      const s = d.series[0], LW = Math.min(W * 0.35, 180), row = 30, max = Math.max(0, ...s.vals.filter((v) => v != null)) || 1, bw = W - LW - 56;
+      d.cats.forEach((c, j) => {
+        const y = j * row, v = s.vals[j], w = v == null ? 0 : (Math.max(v, 0) / max) * bw;
+        fit(txt(svg, 0, y + 19, c, 'lbl'), LW - 12);
+        if (w > 0) el('path', { class: 'bar s' + s.slot, d: roundRight(LW, y + 7, w, 16, 4) }, svg);
+        txt(svg, LW + w + 6, y + 19, fmt(v, unit), 'val');
+        hover(fig, svg, el('rect', { x: 0, y, width: W, height: row, class: 'hit' }, svg), LW + w, y + 4, c, [[s.slot, fmt(v, unit), s.name]]);
+      });
+      return d.cats.length * row + 4;
+    },
+    ring(fig, svg, d, W, on, unit) {
+      const rows = d.cats.slice(0, 3), size = 150, sw = 14, gap = 3, cx = size / 2, cy = size / 2;
+      rows.forEach((c, j) => {
+        /* no target column = out of 100; an unknown done or target ("-", empty, 0) draws an empty ring labelled "-" */
+        const v = d.series[0].vals[j], t = d.series[1] ? d.series[1].vals[j] : 100, ok = v != null && t > 0, slot = j + 1, r = size / 2 - sw / 2 - j * (sw + gap), C = 2 * Math.PI * r, p = ok ? Math.min(Math.max(v / t, 0), 1) : 0;
+        el('circle', { class: 'track s' + slot, cx, cy, r, 'stroke-width': sw }, svg);
+        if (p > 0) el('circle', { class: 'arc s' + slot, cx, cy, r, 'stroke-width': sw, 'stroke-dasharray': `${C * p} ${C}`, transform: `rotate(-90 ${cx} ${cy})` }, svg);
+        const lx = size + 24, ly = 24 + j * 44, pct = ok ? Math.round((v / t) * 100) + '%' : '-';
+        el('rect', { x: lx, y: ly - 10, width: 10, height: 10, rx: 3, class: 'bar s' + slot }, svg);
+        fit(txt(svg, lx + 18, ly, c, 'lbl'), W - lx - 70);
+        txt(svg, W, ly, pct, 'val', 'end');
+        txt(svg, lx + 18, ly + 17, fmt(v, unit) + ' / ' + fmt(t, unit));
+        hover(fig, svg, el('rect', { x: 0, y: ly - 20, width: W, height: 44, class: 'hit' }, svg), lx, ly - 14, c, [[slot, pct, fmt(v, unit) + ' / ' + fmt(t, unit)]]);
+      });
+      return Math.max(size, rows.length * 44 + 8);
+    },
+    parts(fig, svg, d, W, on, unit) {
+      const s = d.series[0], vals = s.vals.map((v) => Math.max(v || 0, 0)), sum = vals.reduce((a, b) => a + b, 0) || 1, h = 28;
+      let x = 0;
+      vals.forEach((v, j) => {
+        if (!v) return;
+        const w = (v / sum) * (W - 2 * (vals.filter(Boolean).length - 1)), slot = (j % 6) + 1, pct = Math.round((v / sum) * 100) + '%';
+        el('rect', { x, y: 0, width: w, height: h, rx: 4, class: 'bar s' + slot }, svg);
+        const t = txt(svg, x + 8, 18, pct, 'in s' + slot);
+        if (t.getComputedTextLength() > w - 14) t.remove();
+        hover(fig, svg, el('rect', { x, y: 0, width: w, height: h, class: 'hit' }, svg), x + w / 2, 0, d.cats[j], [[slot, fmt(v, unit) + ' · ' + pct, s.name]]);
+        x += w + 2;
+      });
+      return h;
+    },
+  };
+  draw.area = (...a) => draw.line(...a, true);
+
+  document.querySelectorAll('.chart[data-chart]').forEach((fig) => {
+    const type = fig.dataset.chart, table = fig.querySelector('table');
+    if (!draw[type] || !table) return;
+    const head = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children]).filter((r) => r.length);
+    const d = { cats: rows.map((r) => r[0].textContent.trim()), series: head.slice(1, 7).map((name, i) => ({ name, i, slot: i + 1, vals: rows.map((r) => (r[i + 1] ? num(r[i + 1]) : null)) })) };
+    if (!d.series.length || !d.cats.length) return; /* no thead, one column or no rows: leave the plain table */
+    const unit = fig.dataset.unit || '', on = d.series.map(() => true), multi = d.series.length > 1 && /^(column|line|area)$/.test(type);
+    const svg = el('svg', { class: 'ch-plot', role: 'group' });
+    const cap = fig.querySelector('figcaption'); if (cap) svg.setAttribute('aria-label', cap.textContent);
+    const legend = document.createElement('div'); legend.className = 'ch-legend';
+    const items = type === 'parts' ? d.cats.map((c, j) => [c, (j % 6) + 1]) : multi ? d.series.map((s) => [s.name, s.slot]) : [];
+    items.forEach(([name, slot], k) => {
+      const b = document.createElement(multi ? 'button' : 'span'), i = document.createElement('i');
+      b.className = 's' + slot; b.append(i, document.createTextNode(name));
+      if (multi) { b.type = 'button'; b.setAttribute('aria-pressed', 'true'); b.addEventListener('click', () => { if (on[k] && on.filter(Boolean).length === 1) return; on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); render(); }); }
+      legend.append(b);
+    });
+    const wrap = table.closest('.table-wrap') || table, det = document.createElement('details'), sum = document.createElement('summary'), body = document.createElement('div');
+    det.className = 'fold ch-data'; body.className = 'fold-body';
+    el('path', { d: 'M9 6l6 6-6 6' }, el('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, sum));
+    sum.append(fig.dataset.tableLabel || 'Data'); det.append(sum, body); body.append(wrap);
+    if (items.length) fig.prepend(legend, svg); else fig.prepend(svg);
+    fig.append(det);
+    let lastW = 0;
+    const render = () => {
+      const W = Math.round(fig.clientWidth); if (!W) return; lastW = W;
+      svg.replaceChildren(); tipOf(fig).hidden = true;
+      const H = draw[type](fig, svg, d, W, on, unit);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    };
+    render();
+    new ResizeObserver(() => { if (Math.round(fig.clientWidth) !== lastW) render(); }).observe(fig);
+  });
+
+  /* print: open every chart Data fold, close it again after */
+  const printOpened = [];
+  addEventListener('beforeprint', () => document.querySelectorAll('details.ch-data:not([open])').forEach((x) => { x.open = true; printOpened.push(x); }));
+  addEventListener('afterprint', () => printOpened.splice(0).forEach((x) => { x.open = false; }));
+
+  /* stat tile: arrow only when .delta starts with + or -, sparkline from data-trend="1,2,3" */
+  document.querySelectorAll('.key .delta').forEach((d) => { const m = d.textContent.match(/^\s*([+\-\u2212])\s*\d/); if (m) d.classList.add(m[1] === '+' ? 'up' : 'down'); });
+  document.querySelectorAll('.key[data-trend]').forEach((k) => {
+    const v = k.dataset.trend.split(',').map(Number).filter(Number.isFinite);
+    if (v.length < 2) return;
+    const svg = el('svg', { class: 'spark', 'aria-hidden': 'true' }, k), H = 32, lo = Math.min(...v), hi = Math.max(...v);
+    const y = (n) => H - 4 - ((n - lo) / (hi - lo || 1)) * (H - 8);
+    const paint = () => {
+      const W = Math.round(svg.getBoundingClientRect().width) || 100, x = (i) => 4 + (i * (W - 8)) / (v.length - 1);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren();
+      el('polyline', { class: 'sl', points: v.map((n, i) => `${x(i)},${y(n)}`).join(' ') }, svg);
+      el('circle', { class: 'sd', cx: x(v.length - 1), cy: y(v[v.length - 1]), r: 3.5 }, svg);
+    };
+    paint(); new ResizeObserver(paint).observe(svg);
+  });
+})();
+</script>
+</body>
+</html>

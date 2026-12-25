@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Luma: Sudut</title>
+  <!-- The mark of ui/logos/sudut.svg, larger on its tile so it still reads at 16 px in the session list. Named favicon.svg because
+       the project logo finder looks for that name (server/projects.js findLogo). -->
+  <rect width="64" height="64" rx="15" fill="#18181b"/>
+  <g transform="translate(-4.8 -4.8) scale(1.15)">
+    <path fill="#fafafa" d="M25 10H19A9 9 0 0 0 10 19V45A9 9 0 0 0 19 54H45A9 9 0 0 0 54 45V39A29 29 0 0 1 25 10Z"/>
+    <path fill="#8b74ff" d="M28 10H45A9 9 0 0 1 54 19V36A26 26 0 0 1 28 10Z"/>
+  </g>
+</svg>

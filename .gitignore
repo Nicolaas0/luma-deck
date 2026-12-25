@@ -1,0 +1,14 @@
+node_modules/
+data/
+!data/.gitkeep
+.impeccable/hook.cache.json
+# old copy-backups, until they move to luma-deck-archive (refactor plan step 2)
+sebelum-*/
+ui/sebelum-*/
+ui.sebelum-*/
+# screenshots in design/ are not tracked
+design/**/*.png
+design/**/*.jpg
+design/**/*.jpeg
+design/**/*.webp
+design/**/*.gif
