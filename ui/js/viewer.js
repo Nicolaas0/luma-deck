@@ -45,6 +45,7 @@ function attachZoom(d) {
 // Opens the file in the computer's own app (an HTML page in the browser, a PDF in its reader), or with
 // reveal selects it in Explorer. The server only does this for the folders it serves files from.
 async function openOnComputer(p, cwd, reveal) {
+  if (AWAY) return download(p, cwd);
   try {
     const r = await api('POST', '/api/open-file', { path: p, cwd, reveal: !!reveal });
     const html = !r.revealed && /\.html?$/i.test(r.path || '');
@@ -245,9 +246,10 @@ async function openFile(p, cwd, reveal, src, hash = '') {
       <div class="fv-t"><b>${esc(name)}</b><span class="mono" title="${esc(full)}">${esc(full)}</span></div>
       ${img ? zoomCtlHtml() : zoomCtlHtml('Normal size', `${Math.round(MD_ZOOMS[mdZoomAt()] * 100)}%`)}
       ${img ? '' : `<button class="btn icon quiet" type="button" data-fv="reload" title="Reload: read the file again" aria-label="Reload">${ico('restart')}</button>
-      <button class="btn sm quiet" type="button" data-fv="code" title="Open in VS Code to edit">${ico('code')}VS Code</button>`}
+      ${AWAY ? '' : `<button class="btn sm quiet" type="button" data-fv="code" title="Open in VS Code to edit">${ico('code')}VS Code</button>`}`}
+      ${AWAY ? `<button class="btn sm quiet" type="button" data-fv="download">${ico('download')}Download</button>` : ''}
       ${src ? '' : `<button class="btn sm quiet" type="button" data-fv="copy">${ico('clipboard')}Copy path</button>
-      <button class="btn sm quiet" type="button" data-fv="reveal">${ico('folder')}Show in folder</button>`}
+      ${AWAY ? '' : `<button class="btn sm quiet" type="button" data-fv="reveal">${ico('folder')}Show in folder</button>`}`}
       <a class="btn sm quiet" href="${esc(url)}" target="_blank" rel="noopener">${ico('external')}Raw</a>
       <button class="btn icon quiet" type="button" data-fv="close" title="Close" aria-label="Close">${ico('x')}</button>
     </div>
@@ -260,6 +262,7 @@ async function openFile(p, cwd, reveal, src, hash = '') {
     const b = ev.target.closest('[data-fv]');
     if (b?.dataset.fv === 'close') d.close();
     if (b?.dataset.fv === 'reveal') openOnComputer(full, '', true);
+    if (b?.dataset.fv === 'download') { if (src) saveUrl(src, name); else download(full); }
     if (b?.dataset.fv === 'copy') { try { await navigator.clipboard.writeText(full); toast('Path copied'); } catch { toast('Could not copy', true); } }
     if (b?.dataset.fv === 'code') xpOpenCode(full);
     if (b?.dataset.fv === 'toc') { const off = d.classList.toggle('toc-off'); localStorage.setItem('fv.toc', off ? '0' : '1'); b.innerHTML = ico(off ? 'panelopen' : 'panelclose'); }

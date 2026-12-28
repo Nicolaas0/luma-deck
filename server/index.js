@@ -14,6 +14,7 @@ import { readHandin, handinAsset, resolveHandinPath, sessionChanges } from './ha
 import { pickFolder } from './pick-folder.js';
 import { isFolder } from './foldercard.js';
 import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
+import { planDownload, sendDownload } from './download.js';
 import { LanViewer } from './lan-viewer.js';
 import { PageView } from './page-view.js';
 import { LiveBrowser } from './browser.js';
@@ -396,7 +397,7 @@ route('POST', '/api/usage/refresh', () => planUsage({ force: true }));
 // The computer's memory, for the footer. macOS counts its file cache as used, so there the number says nothing: none is sent.
 route('GET', '/api/memory', () => (process.platform === 'darwin' ? {} : { total: os.totalmem(), free: os.freemem() }));
 route('POST', '/api/page-view', ({ body, remote }) => {
-  if (remote) throw new Error('Pages open live only on the computer Luma runs on. From here, use Open over the internet.'); // its *.localhost address
+  if (remote) throw new Error('Pages open live only on the computer Luma runs on. From here, download it.'); // its *.localhost address
   return openPage(body);
 });
 route('GET', '/api/page-view/:id', ({ params }) => pageView.state(params.id));
@@ -796,6 +797,16 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/file' && req.method === 'GET') return serveLinkedFile(res, url);
   if (url.pathname === '/api/open-file' && req.method === 'POST') return openLinked(req, res);
+  // Download (server/download.js): anything the Explorer panel can list. check=1 only says what would come, or why not.
+  if (url.pathname === '/api/download' && req.method === 'GET') {
+    try {
+      const raw = url.searchParams.get('path') || '', file = path.isAbsolute(raw) && fs.existsSync(raw) ? path.resolve(raw) : resolveLinked(raw, url.searchParams.get('cwd'));
+      if (!file) throw new Error('No file given');
+      const plan = await planDownload(file, { withFolder: url.searchParams.has('folder'), mayServe: lan.mayServe });
+      if (url.searchParams.has('check')) return send(res, 200, { name: plan.name, bytes: plan.bytes, files: plan.files?.length, skipped: plan.skipped });
+      return await sendDownload(res, plan);
+    } catch (e) { return send(res, 400, { error: String(e.message || e) }); }
+  }
   // The Explorer panel (server/explorer.js): list a folder, open a path (HTML in Chrome, the rest in its own app), open it
   // in VS Code, show it in Explorer.
   if (/^\/api\/(list-folder|open-code|open-path|reveal)$/.test(url.pathname)) {

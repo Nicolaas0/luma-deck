@@ -41,7 +41,9 @@ async function openPage(p, cwd, hash = '') {
     d.classList.remove('ready'); d.classList.add('failed');
     const title = /^Not found/.test(message) ? 'This page is not there anymore' : /outside the folders/.test(message) ? 'Luma may not open this page' : 'This page could not open';
     const text = /^Not found/.test(message) ? 'It was moved, renamed or deleted.' : /outside the folders/.test(message) ? 'It is outside the folders of your sessions and projects.' : message;
-    sheet.innerHTML = `<div class="pv-fail" role="alert">${ico('triangle')}<b>${title}</b><p>${esc(text)}</p><code>${esc(decodeURIComponentSafe(p))}</code><button class="btn" type="button" data-pv="again">${ico('restart')}Try again</button></div>`;
+    sheet.innerHTML = `<div class="pv-fail" role="alert">${ico('triangle')}<b>${title}</b><p>${esc(text)}</p><code>${esc(decodeURIComponentSafe(p))}</code>${AWAY && !/^Not found/.test(message)
+      ? `<div class="btnrow"><button class="btn" type="button" data-pv="dl">${ico('download')}Download</button><button class="btn primary" type="button" data-pv="dlf">${ico('folder')}${DL_FOLDER}</button></div>`
+      : `<button class="btn" type="button" data-pv="again">${ico('restart')}Try again</button>`}</div>`;
   }
   async function start() {
     d.classList.remove('failed'); sheet.innerHTML = '<div class="pv-load" role="status"><i></i><span>Opening the page…</span></div>';
@@ -107,7 +109,7 @@ async function openPage(p, cwd, hash = '') {
   const away = (fn) => () => fn(full, '');
   function more(b) {
     const at = b.getBoundingClientRect();
-    ctxMenu(at.right - 250, at.bottom + 4, [
+    ctxMenu(at.right - 250, at.bottom + 4, AWAY ? [...dlItems(full, false), { icon: 'clipboard', label: 'Copy path', run: away(xpCopy) }, '-', { icon: 'link', label: 'Open over the internet', run: () => openOnline(full, '', false) }] : [
       { icon: 'code', label: 'Open in VS Code', run: away(xpOpenCode) },
       { icon: 'folder', label: 'Show in folder', run: away(xpReveal) },
       { icon: 'clipboard', label: 'Copy path', run: away(xpCopy) },
@@ -124,6 +126,7 @@ async function openPage(p, cwd, hash = '') {
     if (k === 'close') d.close();
     else if (k === 'reload') { b.firstElementChild.animate(still ? [] : [{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 220, easing: 'ease-out' }); reload(); }
     else if (k === 'again') start();
+    else if (k === 'dl' || k === 'dlf') download(p, cwd, k === 'dlf');
     else if (k === 'more') more(b);
     else if (k === 'browser') r?.solo ? xpOpen(full) : openOnComputer(full, r ? '' : cwd);
     else if (k === 'big') stage.requestFullscreen().catch(() => toast('Full screen is not available here', true));
@@ -140,6 +143,7 @@ async function openPage(p, cwd, hash = '') {
     if (from && !from.isConnected && from.dataset?.file) $(`a.flink[data-file="${CSS.escape(from.dataset.file)}"]`)?.focus();
   });
   if (!document.fullscreenEnabled) act('big').hidden = true;
+  if (AWAY) act('browser').remove(); // it would open on the server's screen
   d.showModal(); segThumb(seg);
   await start();
 }

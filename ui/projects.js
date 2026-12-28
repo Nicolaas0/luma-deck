@@ -550,7 +550,7 @@ function pjHeroMenu(p, btn) {
   const more = pjTabList(p, pjTabOf(S.sel.pnode)).filter((t) => !t.on && t.k !== 'about');
   ctxMenu(r.right - 230, r.bottom + 4, [
     ...(more.length ? [...more.map((t) => ({ icon: PJ_TAB_ICONS[t.k], label: t.label, run: () => pjSelect(p.id, t.k, { focus: 'tab' }) })), '-'] : []),
-    ...(p.cwd ? [{ icon: 'folderopen', label: 'Open the folder', run: () => xpOpen(p.cwd) }, { icon: 'code', label: 'Open in VS Code', run: () => xpOpenCode(p.cwd) }, { icon: 'clipboard', label: 'Copy the folder path', run: () => xpCopy(p.cwd) }, '-'] : []),
+    ...(p.cwd ? [...(AWAY ? [{ icon: 'download', label: 'Download the folder (.zip)', run: () => download(p.cwd) }] : [{ icon: 'folderopen', label: 'Open the folder', run: () => xpOpen(p.cwd) }, { icon: 'code', label: 'Open in VS Code', run: () => xpOpenCode(p.cwd) }]), { icon: 'clipboard', label: 'Copy the folder path', run: () => xpCopy(p.cwd) }, '-'] : []),
     { icon: 'sliders', label: 'Settings', run: () => pjSelect(p.id, 'about') },
     { icon: 'trash', label: S.projects.length <= 1 ? 'Delete project (keep at least one)' : 'Delete project…', disabled: S.projects.length <= 1, run: () => deleteProject(projById(p.id) || p) },
   ], btn);
@@ -1285,7 +1285,7 @@ function filesPane(el, saved, folder) {
         <span class="l">Folder</span><span class="v"><select id="pj-dp-folder" data-f="folder" aria-label="Folder of ${esc(f.slot)}: pick one to move it there" title="Pick a folder to move the file there">${opts}</select></span>
         <span class="l">Added</span><span class="v">${esc(pjDate(f.addedAt))}</span>
       </div>
-      <div class="pjd-act">${open}${isPath ? `<button class="btn icon quiet sm" type="button" data-act="reveal" data-f="reveal" title="Show in Explorer" aria-label="Show in Explorer">${ico('foldersearch')}</button>` : ''}<button class="btn icon quiet sm" type="button" data-act="more" data-f="more" title="More: the ⋯ menu of the card" aria-label="More" aria-haspopup="menu">${ico('dots')}</button><button class="btn icon quiet sm del pjd-rm" type="button" data-act="remove" data-f="remove" title="Remove (Delete)" aria-label="Remove">${ico('trash')}</button></div>`;
+      <div class="pjd-act">${open}${isPath ? `<button class="btn icon quiet sm" type="button" data-act="reveal" data-f="reveal" title="${AWAY ? 'Download' : 'Show in Explorer'}" aria-label="${AWAY ? 'Download' : 'Show in Explorer'}">${ico(AWAY ? 'download' : 'foldersearch')}</button>` : ''}<button class="btn icon quiet sm" type="button" data-act="more" data-f="more" title="More: the ⋯ menu of the card" aria-label="More" aria-haspopup="menu">${ico('dots')}</button><button class="btn icon quiet sm del pjd-rm" type="button" data-act="remove" data-f="remove" title="Remove (Delete)" aria-label="Remove">${ico('trash')}</button></div>`;
   }
   function panelFolder(p, s) {
     const all = p.folders || [];
@@ -1474,7 +1474,7 @@ function filesPane(el, saved, folder) {
     const g = pjInFolder(p, folder), i = g.indexOf(f), url = pfUrl(p, f);
     const head = f.kind === 'path' || f.kind === 'folder'
       ? xpItems({ p: f.target, dir: f.kind === 'folder' })
-      : [url && { icon: 'external', label: f.kind === 'link' ? 'Open the link' : 'Open', run: () => pjOpenFile(p, f) }];
+      : [url && { icon: 'external', label: f.kind === 'link' ? 'Open the link' : 'Open', run: () => pjOpenFile(p, f) }, AWAY && url && f.kind !== 'link' && { icon: 'download', label: 'Download', run: () => saveUrl(url, /\.\w+$/.test(f.name || '') ? f.name : f.file) }];
     ctxMenu(x, y, tidy([...head, '-',
       { icon: 'filepen', label: 'Rename', hint: hint('F2'), run: () => renameStart('f:' + tag) },
       { icon: 'up', label: grid ? 'Move earlier' : 'Move up', hint: hint('Alt+←'), disabled: i <= 0, run: () => move(tag, -1) },
@@ -1607,7 +1607,7 @@ function filesPane(el, saved, folder) {
     else if (act === 'rename') renameStart(f ? 'f:' + f.tag : 'd:' + s.d, 'panel');
     else if (act === 'copy' && f) xpCopy(pfFull(f));
     else if (act === 'open' && f) openFile(f, b);
-    else if (act === 'reveal' && f) xpReveal(f.target);
+    else if (act === 'reveal' && f) AWAY ? download(f.target) : xpReveal(f.target);
     else if (act === 'more' && f) { const r = b.getBoundingClientRect(), row = rowByK('f:' + f.tag); if (row) menuFor(row, r.left, r.bottom + 4, b); }
     else if (act === 'remove' && f) remove(f.tag);
     else if (act === 'openfolder' && s.d) pjSelect(id, 'folder:' + s.d);

@@ -257,12 +257,12 @@ function filesHtml(s, entries) {
     // no file icons (design 2 "Rel"); an image shows a small thumbnail (lazy) that hides itself if it cannot load
     const thumb = !isDir && IMG_EXT.test(name);
     return `<li class="fx-item${f.latest ? ' latest' : ''}"${f.latest ? ' title="Came after your last message"' : ''}>
-      <a class="fx-row flink" href="${esc(fileUrl(f.path, s.cwd))}" data-file="${esc(f.path)}" data-cwd="${esc(s.cwd || '')}" title="${esc(f.full)}${isDir ? '' : ' · Shift+click shows it in its folder'}">
+      <a class="fx-row flink" href="${esc(fileUrl(f.path, s.cwd))}" data-file="${esc(f.path)}" data-cwd="${esc(s.cwd || '')}" title="${esc(f.full)}${isDir ? '' : ` · Shift+click ${AWAY ? 'downloads it' : 'shows it in its folder'}`}">
         ${thumb ? `<span class="fx-ic"><img src="${esc(fileUrl(f.path, s.cwd))}" alt="" loading="lazy" onerror="this.parentNode.classList.add('nothumb')"></span>` : ''}
         <span class="fx-nm"><b>${esc(name)}${isDir ? '/' : ''}</b>${where ? `<span class="fx-dir">${esc(where)}</span>` : ''}</span>
         <span class="fx-tag${f.src.has('handin') ? ' ok' : ''}">${esc(tag)}</span>
       </a>
-      <button class="btn icon quiet fx-reveal" type="button" data-reveal="${esc(f.path)}" title="Show in folder" aria-label="Show ${esc(name)} in its folder">${ico('folder')}</button>
+      <button class="btn icon quiet fx-reveal" type="button" data-reveal="${esc(f.path)}" title="${AWAY ? 'Download' : 'Show in folder'}" aria-label="${AWAY ? `Download ${esc(name)}` : `Show ${esc(name)} in its folder`}">${ico(AWAY ? 'download' : 'folder')}</button>
     </li>`;
   };
   const CAP = 8;

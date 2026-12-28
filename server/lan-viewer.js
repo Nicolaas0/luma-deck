@@ -112,7 +112,7 @@ function buildZip(dir, base, outside, folder, extra) {
 // The files a page loads from outside its own folder (../../tokens.css, and the fonts that css asks for): named in a tag of
 // the page or in a css file it links, there on disk, and of a kind that only dresses a page. mayServe: the deck's own say.
 const DRESS = /\.(css|m?js|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i;
-function outsideFiles(page, mayServe) {
+export function outsideFiles(page, mayServe) {
   const dir = path.dirname(page), out = new Set(), done = new Set(), todo = [page];
   while (todo.length && done.size < 100) {
     const from = todo.pop(); if (done.has(from)) continue; done.add(from);

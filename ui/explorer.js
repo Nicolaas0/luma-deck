@@ -49,6 +49,7 @@ function xpFileMark(name) {
 // ---- actions on one path ------------------------------------------------------------------------------
 const XP_VIA = { chrome: 'Opening in Chrome', app: 'Opening it', code: 'Opening in VS Code: this type would run as a program', explorer: 'Showing it in Explorer' };
 async function xpOpen(p) {
+  if (AWAY) return download(p);
   try { const r = await api('POST', '/api/open-path', { path: p }); toast(XP_VIA[r.via] || 'Opening it'); } catch (e) { toast(e.message === 'not found' ? 'Restart Luma once to use Open' : `Could not open it: ${e.message}`, true); }
 }
 async function xpOpenCode(p) {
@@ -70,6 +71,11 @@ function xpItems({ p, dir, tray, onTag, enter, browse }) {
     enter && dir && { icon: 'folder', label: 'Open this folder here', run: enter },
     browse && { icon: 'search', label: dir ? 'Browse this folder' : 'Browse its folder', run: browse },
     '-',
+    ...(AWAY ? [ // from another device: what opens in here, and Download (ui/js/download.js)
+      !dir && (MD_EXT.test(p) || IMG_EXT.test(p)) && { icon: 'file', label: 'Open', run: () => openFile(p, '') },
+      ...dlItems(p, dir),
+      !dir && xpHtml(p) && { icon: 'link', label: 'Open over the internet (Cloudflare)', run: () => openOnline(p, '', false) },
+    ] : [
     // A .md and an .html open in the deck's own viewers; Open in VS Code is the way to edit them.
     !dir && (MD_EXT.test(p) || xpHtml(p) ? { icon: 'file', label: 'Open', run: () => openFile(p, '') } : { icon: 'external', label: 'Open', run: () => xpOpen(p) }),
     !dir && xpHtml(p) && { icon: 'globe', label: 'Open in Chrome', run: () => xpOpen(p) },
@@ -78,6 +84,7 @@ function xpItems({ p, dir, tray, onTag, enter, browse }) {
     { icon: 'code', label: 'Open in VS Code', run: () => xpOpenCode(p) },
     !dir && IMG_EXT.test(p) && { icon: 'image', label: 'Preview', run: () => openFile(p, '') },
     { icon: 'foldersearch', label: 'Show in Explorer', run: () => xpReveal(p) },
+    ]),
     { icon: 'clipboard', label: 'Copy path', run: () => xpCopy(p) },
   ].filter(Boolean).filter((x, i, a) => x !== '-' || (i > 0 && i < a.length - 1));
 }
@@ -260,7 +267,7 @@ function openExplorer({ start, tray, back = null, browse = false }) {
   }
   function openRow(row) {
     const { p, dir } = info(row);
-    if (dir) go(p); else if (xpPreviewable(p)) openFile(p, ''); else xpOpenCode(p);
+    if (dir) go(p); else if (xpPreviewable(p)) openFile(p, ''); else if (AWAY) download(p); else xpOpenCode(p);
   }
 
   list.addEventListener('click', (e) => {
