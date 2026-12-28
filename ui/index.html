@@ -16,7 +16,7 @@
     if (DARK.includes(p)) { root.dataset.theme = 'dark'; root.dataset.palette = p; }
     else if (LIGHT.includes(p)) { root.dataset.theme = 'light'; root.dataset.palette = p; }
     else { const t = qt || localStorage.getItem('ac-theme'); if (t === 'light' || t === 'dark') root.dataset.theme = t; }
-    // the last logo and accent (Settings > General; the server's copy wins once it loads, ui/settings.js applyBrand)
+    // the last logo and accent (Settings > Look; the server's copy wins once it loads, ui/settings.js applyBrand)
     const acc = JSON.parse(localStorage.getItem('ac-accent') || 'null'); if (acc) for (const k in acc) root.style.setProperty(k, acc[k]);
     const brand = JSON.parse(localStorage.getItem('ac-brand') || 'null'); if (brand?.fav) document.getElementById('favicon').href = brand.fav;
     // a browser that never showed the deck, or a setup left part-way: the deck waits for /api/state, so it cannot flash before setup
@@ -37,6 +37,7 @@
   <div class="tb-left">
     <span class="mark lu" id="tb-mark" aria-hidden="true" title="Luma"><svg viewBox="8 8 48 48" aria-hidden="true"><path fill="currentColor" d="M25 10H19A9 9 0 0 0 10 19V45A9 9 0 0 0 19 54H45A9 9 0 0 0 54 45V39A29 29 0 0 1 25 10Z"/><path style="fill:var(--lu-v)" d="M28 10H45A9 9 0 0 1 54 19V36A26 26 0 0 1 28 10Z"/></svg></span>
     <nav class="tb-nav" aria-label="Views">
+      <span class="tb-mk" aria-hidden="true"></span>
       <button class="navbtn active" data-view="sessions" data-icon="layers" data-key="1"><span class="l">Sessions</span><span class="badge" id="badge-sessions"></span></button>
       <button class="navbtn" data-view="projects" data-icon="briefcase" data-key="7"><span class="l">Projects</span></button>
       <button class="navbtn" data-view="inbox" data-icon="inbox" data-key="2"><span class="l">Review inbox</span><span class="badge hot" id="badge-inbox"></span></button>
@@ -53,21 +54,17 @@
     <!-- Sessions -->
     <section class="view" id="view-sessions">
       <div class="col list">
-        <!-- The head is the search ("/" jumps to it) and New session; the tabs and project sit on one quiet line under it. -->
+        <!-- The head is the search ("/" jumps to it) and New session; the project, Working and check all sit on one quiet line under it. -->
         <div class="colhead sl-head">
           <h2 class="sr">Sessions</h2>
           <label class="mx-search sl-search"><span data-ico="search"></span><input type="search" id="session-q" placeholder="Search S-code, id or title" aria-label="Search sessions by code, id or title" aria-keyshortcuts="/" autocomplete="off" spellcheck="false"><kbd class="sl-key" title="Press / to search" aria-hidden="true">/</kbd></label>
           <button class="btn icon primary" id="btn-new-session" type="button" data-icon="plus" title="New session" aria-label="New session"></button>
         </div>
         <div class="lbar">
-          <div class="seg" id="session-filter" aria-label="Show sessions">
-            <span class="thumb"></span>
-            <button data-f="all" class="on">All</button>
-            <button data-f="live" title="Sessions with an aura still working">Working<span class="cnt"></span></button>
-            <button data-f="check" title="Finished or waiting for you, and not opened since">To check<span class="cnt"></span></button>
-          </div>
+          <span class="cwd-pick pj-pick" title="Show the sessions of one project" hidden><span class="plogo s16 all" id="session-project-logo" aria-hidden="true"></span><select id="session-project" aria-label="Show sessions of" data-minw="260"></select></span>
           <span class="lb-end">
-            <span class="cwd-pick pj-pick" title="Show the sessions of one project" hidden><span class="plogo s16 all" id="session-project-logo" aria-hidden="true"></span><select id="session-project" aria-label="Show sessions of" data-minw="260"></select></span>
+            <button class="lb-live" id="session-live" type="button" aria-pressed="false" hidden><span class="l">Working</span><span class="cnt"></span></button>
+            <button class="btn icon quiet" id="session-check-all" type="button" data-icon="checkcheck" disabled></button>
           </span>
         </div>
         <!-- The office lives only here (ui/office.js). Put away for good since its map button was taken out (12-20); the panel stays for a later way back in. -->
@@ -88,14 +85,11 @@
 
     <!-- Inbox -->
     <section class="view hidden" id="view-inbox">
+      <!-- One list: what waits for you on top, the decided ones under it by day (ui/js/inbox.js). -->
       <div class="col list">
-        <div class="colhead">
-          <h2>Review inbox</h2>
-          <div class="seg" id="inbox-filter">
-            <span class="thumb"></span>
-            <button data-f="pending" class="on">Pending</button>
-            <button data-f="resolved">Resolved</button>
-          </div>
+        <div class="colhead sl-head">
+          <h2 class="sr">Review inbox</h2>
+          <label class="mx-search sl-search"><span data-ico="search"></span><input type="search" id="inbox-q" placeholder="Search title, aura or session" aria-label="Search the inbox by title, aura or session" aria-keyshortcuts="/" autocomplete="off" spellcheck="false"><kbd class="sl-key" title="Press / to search" aria-hidden="true">/</kbd></label>
         </div>
         <div id="review-list" class="rows"></div>
       </div>
@@ -173,15 +167,20 @@
 </div>
 
 <!-- The footer, as in a code editor (design/status-bar-2026-12-22): on the left plan usage as a percent (hover for the detail) and,
-     only while the server does not answer, the connection; on the right sharing and the theme. The ids are from when these sat in
+     only while the server does not answer, the connection, then what is working now; on the right updates, sharing,
+     uncommitted files, memory (ui/js/footer.js, design/status-bar-2026-12-26) and the theme. The ids are from when these sat in
      the title bar. -->
 <footer class="statusbar" id="statusbar" aria-label="Status bar">
   <div class="sb-side">
     <div class="tb-usage" id="tb-usage" hidden></div>
     <div id="conn" class="conn wait" role="status"><span class="dot"></span><span class="t"></span></div>
+    <div class="sb-run" id="sb-run" hidden></div>
   </div>
   <div class="sb-side end">
+    <button class="tb-ug tb-up" id="tb-update" type="button" hidden></button>
     <button class="tb-ug tb-share" id="tb-share" type="button" hidden></button>
+    <div class="sb-box" id="sb-git" hidden></div>
+    <div class="sb-box" id="sb-ram" hidden></div>
     <button class="sb-theme" id="btn-theme" type="button" title="Switch theme" aria-label="Switch theme"></button>
   </div>
 </footer>
@@ -189,12 +188,17 @@
 <!-- First-run setup and "Run setup again" (ui/js/onboarding.js): filled only while it shows -->
 <main class="ob" id="ob" aria-label="Set up Luma" hidden></main>
 
+<!-- The outline of the view while the page loads (ui/js/skeleton.js), over the deck until boot() has drawn it. Its script comes first so it shows at once. -->
+<div class="boot" id="boot"></div>
+<script src="/js/skeleton.js"></script>
+
 <div class="toasts" id="toasts"></div>
 <script src="/refs.js"></script>
 <script src="/explorer.js"></script>
 <script src="/commands.js"></script>
 <script src="/office-art/art.js"></script>
 <script src="/office.js"></script>
+<script src="/js/home-whale.js"></script>
 <script src="/dash.js"></script>
 <script src="/settings.js"></script>
 <script src="/mods.js"></script>
@@ -213,16 +217,21 @@
 <script src="/js/transcript.js"></script>
 <script src="/js/chat.js"></script>
 <script src="/js/session-map.js"></script>
+<script src="/js/session-steps.js"></script>
 <script src="/js/plans.js"></script>
 <script src="/js/plan-groups.js"></script>
 <script src="/js/new-session.js"></script>
 <script src="/js/composer.js"></script>
 <script src="/js/inbox.js"></script>
 <script src="/js/inbox-handin.js"></script>
+<script src="/js/inbox-images.js"></script>
 <script src="/js/inbox-review.js"></script>
+<script src="/js/settings-view.js"></script>
 <script src="/js/crew.js"></script>
 <script src="/js/teams.js"></script>
 <script src="/js/machine.js"></script>
+<script src="/js/update.js"></script>
+<script src="/js/onboarding-luma.js"></script>
 <script src="/js/onboarding-providers.js"></script>
 <script src="/js/onboarding-project.js"></script>
 <script src="/js/onboarding.js"></script>
@@ -233,6 +242,7 @@
 <script src="/js/sitemap-layout.js"></script>
 <script src="/js/sitemap.js"></script>
 <script src="/js/sitemap-export.js"></script>
+<script src="/js/footer.js"></script>
 <script src="/js/boot.js"></script>
 </body>
 </html>

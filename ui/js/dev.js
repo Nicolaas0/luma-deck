@@ -9,7 +9,7 @@ const DEV_LINES = 500;          // output lines the pane keeps, like the server
 const DEV_FILES_SHOWN = 60;     // changed files before "Show all"
 const DEV_GIT_EVERY = 20000;    // git is read again this often while the pane is open and visible
 const DEV_HEAD_STALE = 60000;   // the hero's git picture is read again after this
-const DEV_HEAD = {};            // pid -> { at, git, info } the last read, for the hero's branch chip and the Overview's Dev tile
+const DEV_HEAD = {};            // pid -> { at, git, info } the last read, for the Overview's Branch row
 const devUrl = (pid, tail = '') => `/api/projects/${encodeURIComponent(pid)}/dev${tail}`;
 const devOn = (pid) => S.dev?.[pid]?.status === 'running';
 
@@ -25,14 +25,14 @@ function devArrived(d) {
   else if (el?._pj && (el.dataset.key || '').startsWith(d.projectId + '/')) el._pj.refresh();
 }
 
-// The last git picture of a project (the hero's branch chip, ui/projects.js pjHeroHtml); read again when it is old.
+// The last git picture of a project (the Overview's Branch row, ui/projects.js rootPane); read again when it is old.
 function devGit(p) {
   if (!p?.cwd) return null;
   const h = DEV_HEAD[p.id];
   if (!h || Date.now() - h.at > DEV_HEAD_STALE) devHeadFetch(p.id);
   return h?.git || null;
 }
-// The whole last read (package.json scripts, the server, git) for the Overview's Dev tile; null until it is back.
+// The whole last read (package.json scripts, the server, git) for the Overview; null until it is back.
 const devInfo = (p) => (devGit(p), DEV_HEAD[p?.id]?.info || null);
 const devHeadBusy = new Set();
 async function devHeadFetch(pid) {
@@ -42,7 +42,8 @@ async function devHeadFetch(pid) {
   try {
     const out = await projApi('GET', devUrl(pid));
     DEV_HEAD[pid] = { at: Date.now(), git: out.git, info: out };
-    if (S.view === 'projects') projectTree(); // the hero's branch chip, the Overview's Dev tile
+    paintGit(); // the footer
+    if (S.view === 'projects') projectTree(); // the Overview's Branch row
   } catch {} finally { devHeadBusy.delete(pid); }
 }
 

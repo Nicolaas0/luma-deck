@@ -1,7 +1,7 @@
 /* Luma UI. Plain JS, no build step. */
 const S = {
   classes: [], nakama: [], teams: [], projects: [], mods: [], sessions: [], reviews: [], settings: {}, external: [], meta: { models: [], permissionModes: [], efforts: [] },
-  logs: {}, loading: {}, view: 'sessions', sel: { session: null, review: null, crew: null, team: null, project: null, pnode: 'root' }, crewTab: 'nakama', crewDirty: false, teamDirty: false, projectDirty: false, projectsOff: false, inboxFilter: 'pending',
+  logs: {}, loading: {}, view: 'sessions', sel: { session: null, review: null, crew: null, team: null, project: null, pnode: 'root' }, crewTab: 'nakama', crewDirty: false, teamDirty: false, projectDirty: false, projectsOff: false,
   composing: null, keepOpen: null, leaving: new Set(), badges: {}, seen: new Set(),
 };
 // Per-viewer layout memory: which session branches are open.
@@ -25,7 +25,7 @@ const odMax = () => {
   return Math.max(OD_MIN, Math.min(OD_MAX, col.clientHeight - chrome - 200));
 };
 PREF.officePanel.h = Math.max(OD_MIN, Math.min(OD_MAX, Math.round(Number(PREF.officePanel.h)) || 280));
-// Chat text size (Settings > General): one zoom on the session log, so the text and everything sized with it (icons, chips,
+// Chat text size (Settings > Look): one zoom on the session log, so the text and everything sized with it (icons, chips,
 // code, gaps) grow together. Per browser, like the sound.
 const CHAT_SIZES = [0.9, 1, 1.1, 1.25, 1.4];
 const chatSize = () => (CHAT_SIZES.includes(PREF.chatSize) ? PREF.chatSize : 1);
@@ -104,6 +104,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  checkcheck: '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
@@ -165,10 +166,17 @@ const ICONS = {
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   restart: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.7c0 2.6-5 1.3-5 4 0 1.1 1 1.8 2.5 1.8s2.5-.6 2.5-1.5"/>',
-  token: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/>',
   listcheck: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
   map: '<path d="M14.1 6.03a2 2 0 0 0 1.79 0l3.66-1.83A1 1 0 0 1 21 5.1v12.28a1 1 0 0 1-.55.9l-4.56 2.28a2 2 0 0 1-1.79 0l-4.21-2.1a2 2 0 0 0-1.79 0l-3.66 1.83A1 1 0 0 1 3 19.38V7.1a1 1 0 0 1 .55-.9l4.56-2.28a2 2 0 0 1 1.79 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/>',
+  // the views in the top bar, filled in: the one you are on (ui/js/controls.js)
+  'layers-on': '<path fill="currentColor" d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  'briefcase-on': '<path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path fill="currentColor" stroke="none" d="M4 5.1h16A2.9 2.9 0 0 1 22.9 8v4.2H1.1V8A2.9 2.9 0 0 1 4 5.1ZM1.1 14h21.8v4a2.9 2.9 0 0 1-2.9 2.9H4A2.9 2.9 0 0 1 1.1 18Z"/>',
+  'inbox-on': '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path fill="currentColor" d="M22 12h-6l-2 3h-4l-2-3H2v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2z"/>',
+  'flag-on': '<path fill="currentColor" d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+  'users-on': '<path fill="currentColor" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z"/><circle fill="currentColor" cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  'monitor-on': '<rect fill="currentColor" width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  'sliders-on': '<path stroke-width="2.6" d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
   // Lucide package, book, languages: the brief's "Sent with this brief" drawer (design/brief-head-2026-12-18)
   package: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 9 5.15"/>',
   book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',

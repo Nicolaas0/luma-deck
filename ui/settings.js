@@ -1,5 +1,5 @@
-/* Settings: general choices and the MCP servers sessions can reach, each with its logo.
-   The logos also mark a step in a session's transcript when an aura calls that server's tool.
+/* What Settings is made of and other views use too: the MCP servers with their logos (they also mark a step in a session's
+   transcript), the notification sounds, the logo and the accent. The page itself is ui/js/settings-view.js.
    Loaded before the ui/js/ files; it uses their helpers (S, $, esc, ico, api, toast, PREF …) only when called. */
 
 // ---- MCP servers, for the transcript ------------------------------------------------------------------
@@ -117,7 +117,7 @@ function playVoice(ctx, out, s, v) {
 }
 const soundChoice = () => (PREF.sound === 'off' ? 'off' : SOUNDS[PREF.sound] ? PREF.sound : SOUND_DEFAULT);
 
-// ---- logo and accent colour (Settings > General) ------------------------------------------------------
+// ---- logo and accent colour (Settings > Look) ---------------------------------------------------------
 // S.settings.logo: one of LOGOS (missing = 'sudut'). S.settings.accent: null (follow the theme) or '#rrggbb', one for every theme.
 // Sudut (the Luma logo, 12-20) and the four coloured logos keep their own colours; a, b, c and Klasik are drawn in the accent
 // (--lime) with --primary-fg on it. An accent is set as inline custom properties on <html>, which win over every palette block in style.css.
@@ -144,7 +144,7 @@ const ACCENTS = [
   { hex: '#38e1c4', name: 'Neon toska' },
   { hex: '#9fd8ff', name: 'Pastel langit' },
 ];
-const ACCENT_VARS = ['--lime', '--lime-press', '--primary-fg', '--focus', '--focus-ring'];
+const ACCENT_VARS = ['--lime', '--lime-press', '--primary-fg', '--focus', '--focus-ring', '--on', '--on-fg'];
 // the old sunrise mark (Klasik), drawn in currentColor
 const KLASIK_GLYPH = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 10.5a6 6 0 0 1 12 0Z"/><rect x="3" y="12.75" width="18" height="2.5" rx="1.25"/><rect x="7" y="17.25" width="10" height="2.5" rx="1.25"/></svg>';
 // the Luma mark (ui/logos/sudut.svg without its tile): ink in currentColor, the corner in --lu-v (violet per theme, style.css)
@@ -209,6 +209,7 @@ function applyAccent() {
     cache = { '--lime': a, '--lime-press': `color-mix(in srgb, ${a} 86%, #000)`, '--primary-fg': textOn(c), '--focus-ring': seen ? `0 0 0 3px rgba(${c.join(',')},.55)` : '0 0 0 2px color-mix(in srgb, var(--text-4) 80%, transparent)' };
     for (const k in cache) root.style.setProperty(k, cache[k]);
     root.style.setProperty('--focus', seen ? a : 'var(--text-4)');
+    if (!seen) { root.style.setProperty('--on', 'var(--text)'); root.style.setProperty('--on-fg', 'var(--bg)'); } // a switch that is on must not look off (style.css .switch)
   }
   if (setupLook()) return; // a preview is not remembered: Close and the next start show what is saved
   try { cache ? localStorage.setItem('ac-accent', JSON.stringify(cache)) : localStorage.removeItem('ac-accent'); } catch {}
@@ -263,11 +264,11 @@ function brandRows() {
     if (r < 3) warn = `<p class="set-note warn">${ico('alert')}${esc(preset?.name || acc)} is hard to see on the ${esc(theme.name)} ${theme.mode} background (${r.toFixed(1)}:1, under 3:1). It still applies.</p>`;
   }
   return `<div class="set-row stack">
-        <div class="sr-l"><b>Logo</b><small>In the title bar and on the browser tab. Luma and the four coloured ones keep their colours; the three one-colour ones and Klasik take the accent colour.</small></div>
+        <div class="sr-l"><b>Logo</b><small>In the title bar, the taskbar and the browser tab. The one-colour ones take the accent colour.</small></div>
         <div class="lp-row" role="group" aria-label="Logo">${LOGOS.map((l) => `<button type="button" class="tp-card lp-card" data-logo="${l.id}" aria-pressed="${l.id === logo}" title="${esc(l.name)}"><span class="lp-art${l.kind === 'colour' ? ' px' : ''}">${logoArt(l)}</span><span class="tp-nm">${esc(l.name)}</span></button>`).join('')}</div>
       </div>
       <div class="set-row stack">
-        <div class="sr-l"><b>Accent colour</b><small>Buttons, the current view, selections and focus rings. One colour for every theme; text on it turns black or white to stay readable.</small></div>
+        <div class="sr-l"><b>Accent colour<em class="ac-now">${esc(preset?.name || acc || 'Follow theme')}</em></b><small>Buttons, the current view, selections and focus rings. One colour for every theme; text on it turns black or white to stay readable.</small></div>
         <div class="ac-row" role="radiogroup" aria-label="Accent colour">
           ${sw('', theme.sw.accent, 'Follow theme', ' follow')}
           ${ACCENTS.map((p) => sw(p.hex, p.hex, p.name)).join('')}
@@ -302,212 +303,4 @@ function wireBrandRows(root, onChange) {
   // the picker previews as you drag, saves when it closes
   pick.oninput = () => { onChange({ accent: pick.value }, { live: true }); const d = $('.ac-sw.custom .ac-dot', root); if (d) d.style.background = pick.value; };
   pick.onchange = () => onChange({ accent: pick.value.toLowerCase() }, { focus: '.ac-sw.custom' });
-}
-
-// Settings is drawn again on every event: what had the focus gets it back, with the caret and an open list.
-// Call before the redraw; call what it returns after it.
-function keepFocus(root) {
-  const at = document.activeElement;
-  if (!at || !root.contains(at)) return () => {};
-  const who = (e) => [e.tagName, e.id, JSON.stringify(e.dataset), e.getAttribute('href') || '', e.closest('.mcp-row')?.dataset.name || ''].join('|');
-  const was = who(at), caret = /^(text|password)$/.test(at.type) ? [at.selectionStart, at.selectionEnd, at.selectionDirection] : null;
-  const listOpen = at.tagName === 'SELECT' && picker.sel === at;
-  return () => {
-    const now = $$('button, input, select, a[href]', root).find((e) => who(e) === was);
-    if (!now) return;
-    now.focus({ preventScroll: true });
-    if (caret) now.setSelectionRange(...caret);
-    if (listOpen) pickerOpen(now);
-  };
-}
-
-// ---- the settings view ------------------------------------------------------------------------------
-// Settings > General, Sessions at once: settings.maxActiveSessions, read the way server/runner.js maxActive() reads it (0 = no limit).
-const MAX_ACTIVE_DEFAULT = 3; // DEFAULT_MAX_ACTIVE in server/runner.js
-const maxActive = () => { const v = S.settings?.maxActiveSessions, n = v === undefined || v === null || v === '' ? MAX_ACTIVE_DEFAULT : Number(v); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_ACTIVE_DEFAULT; };
-// a number saved some other way stays in the list; No limit comes last
-const maxActiveChoices = () => [...new Set([1, 2, 3, 4, 5, 6, 8, 10, maxActive()])].filter(Boolean).sort((a, b) => a - b).concat(0);
-// Settings > Advanced: [settings.askBefore key, name, what it covers]. All off unless saved as true.
-const ASK_ROWS = [
-  ['deletes', 'Deleting files', '<span class="m">rm</span>, <span class="m">del</span>, <span class="m">Remove-Item</span>'],
-  ['git', 'Git history', '<span class="m">commit</span>, <span class="m">push</span>, <span class="m">reset</span>, <span class="m">checkout</span> and similar'],
-  ['remote', 'Another machine', '<span class="m">ssh</span>, <span class="m">scp</span>, <span class="m">rsync</span>'],
-  ['installs', 'Installing packages', '<span class="m">npm install</span>, <span class="m">pip install</span>, <span class="m">winget</span>'],
-  ['system', 'System changes', 'stopping processes, registry, execution policy'],
-  ['other', 'Other tools', 'anything that is not a file, shell or MCP tool, such as leaving plan mode'],
-  ['mcpRisky', 'MCP delete or share', 'a tool whose name says delete, trash, share, send or publish'],
-];
-const MCP_STATUS ={ connected: ['ok', 'Connected'], failed: ['err', 'Failed'], 'needs-auth': ['wait', 'Needs sign-in'], pending: ['off', 'Starting'], disabled: ['off', 'Off'], gone: ['off', 'Not configured'] };
-function renderSettings() {
-  const el = $('#settings-body');
-  if (!el || setupShowing()) return; // setup draws the same controls: never two copies on the page
-  const m = S.mcp || { servers: [] };
-  const servers = [...m.servers].sort((a, b) => (a.status === 'gone') - (b.status === 'gone') || String(a.scope).localeCompare(String(b.scope)) || String(a.title).localeCompare(String(b.title)));
-  const notif = !('Notification' in window) ? 'unsupported' : Notification.permission;
-  const rows = servers.map((s) => {
-    const [tone, label] = MCP_STATUS[s.status] || ['off', s.status];
-    const where = s.type === 'stdio' ? (s.command || '').split(/[\\/]/).pop() : (() => { try { return new URL(s.url).hostname; } catch { return s.url; } })();
-    const meta = [s.scope === 'claudeai' ? 'claude.ai connector' : s.scope ? `${s.scope} config` : '', s.tools ? `${s.tools} tool${s.tools > 1 ? 's' : ''}` : '', /^\d/.test(s.version || '') ? `v${s.version}` : ''].filter(Boolean).join(' · ');
-    const from = s.logoFrom === 'custom' ? 'Your logo' : s.logoFrom === 'app' ? 'From the app' : s.logoFrom === 'web' ? 'From the web' : 'No logo yet';
-    return `<div class="mcp-row${s.status === 'gone' ? ' gone' : ''}" data-name="${esc(s.name)}">
-      <button type="button" class="mcp-pic" data-a="upload" title="Upload a logo">${mcpLogo({ name: s.label || s.title, logo: s.logoUrl })}<span class="mcp-edit">${ico('image')}</span></button>
-      <div class="mcp-txt">
-        <b>${esc(s.label || s.title || s.name)}</b>
-        <small title="${esc(s.command || s.url || '')}">${esc(meta)}${where ? ` · <span class="m">${esc(where)}</span>` : ''}</small>
-        ${s.error ? `<small class="mcp-err">${esc(s.error)}</small>` : ''}
-      </div>
-      <span class="pill ${tone}">${tone !== 'off' ? '<span class="dot"></span>' : ''}${esc(label)}</span>
-      <div class="mcp-act">
-        <span class="mcp-from">${esc(from)}</span>
-        <button type="button" class="btn icon quiet sm" data-a="fetch" title="Find the logo again" aria-label="Find the logo for ${esc(s.title)} again">${ico('activity')}</button>
-        ${s.logoFrom === 'custom' ? `<button type="button" class="btn icon quiet sm" data-a="reset" title="Back to the found logo" aria-label="Remove your logo for ${esc(s.title)}">${ico('back')}</button>` : ''}
-        <label class="mcp-ask" title="Every call to this server waits for you in the inbox"><span>Ask first</span><span class="switch sm"><input type="checkbox" data-ask ${s.askFirst ? 'checked' : ''} aria-label="Ask before ${esc(s.title)} runs"><span></span></span></label>
-      </div>
-    </div>`;
-  }).join('');
-  const refocus = keepFocus(el), top = el.scrollTop;
-  el.innerHTML = `<div class="set">
-    <header class="set-h"><h2>Settings</h2><p>How Luma looks, and what your sessions can reach.</p></header>
-
-    <section class="set-sec">
-      <div class="dh"><span>General</span></div>
-      <div class="set-row theme-row">
-        <div class="sr-l"><b>Theme</b><small>Five dark and five light. The title bar follows the theme; the moon button flips between the last light and last dark one you used.</small></div>
-        ${themeCards()}
-      </div>
-      ${brandRows()}
-      <div class="set-row">
-        <div class="sr-l"><b>Default folder</b><small>New sessions start here. Picking a project for a new session changes it too.</small></div>
-        <div class="sr-r"><span class="path" title="${esc(S.settings?.defaultCwd || '')}">${esc(S.settings?.defaultCwd || 'Not set')}</span><button type="button" class="btn sm" id="set-cwd">${ico('folder')}Change…</button></div>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Sessions at once</b><small>How many may work at the same time; the rest wait in a queue. Sessions waiting for you do not count. More at once can slow this computer.</small></div>
-        <div class="sr-r"><select id="set-max-active" aria-label="Sessions at once">${maxActiveChoices().map((v) => `<option value="${v}" ${maxActive() === v ? 'selected' : ''}>${v || 'No limit'}${v === MAX_ACTIVE_DEFAULT ? ' (default)' : ''}</option>`).join('')}</select></div>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Chat text size</b><small>The conversation in a session. Icons, labels, code and spacing grow with the text.</small></div>
-        <div class="sr-r"><select id="set-chat-size" aria-label="Chat text size">${CHAT_SIZES.map((v) => `<option value="${v}" ${chatSize() === v ? 'selected' : ''}>${Math.round(v * 100)}%${v === 1 ? ' (default)' : ''}</option>`).join('')}</select></div>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Plan usage in the status bar</b><small>How much of the current session is used, per provider, at the bottom left. Hover for the week and the reset times.</small></div>
-        <label class="switch"><input type="checkbox" id="set-pill" ${PREF.hideUsagePill ? '' : 'checked'}><span></span></label>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Desktop notifications</b><small>A note when a session finishes or needs you while the window is in the background.</small></div>
-        <div class="sr-r">${notif === 'granted' ? '<span class="pill ok"><span class="dot"></span>On</span>' : notif === 'denied' ? '<span class="pill err">Blocked</span><small class="hint2">Allow it in the window settings</small>' : notif === 'unsupported' ? '<span class="pill off">Not available</span>' : '<button type="button" class="btn sm" id="set-notif">Turn on</button>'}</div>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Notification sound</b><small>Plays with a note. ${esc(SOUNDS[soundChoice()]?.note || 'No sound.')}</small></div>
-        <div class="sr-r"><select id="set-sound" aria-label="Notification sound">${Object.entries(SOUNDS).map(([k, v]) => `<option value="${k}" ${soundChoice() === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}<option value="off" ${soundChoice() === 'off' ? 'selected' : ''}>No sound</option></select><button type="button" class="btn sm" id="set-sound-play">Play</button></div>
-      </div>
-      ${S.settings?.onboarded === true ? `<div class="set-row">
-        <div class="sr-l"><b>Setup</b><small>Name, look, providers, folder and team, one step at a time. Nothing changes unless you pick again.</small></div>
-        <div class="sr-r"><button type="button" class="btn sm" id="set-setup">Run setup again</button></div>
-      </div>` : ''}
-    </section>
-
-    ${S.claude ? claudeSection() : ''}
-
-    ${geminiSection()}
-
-    <section class="set-sec">
-      <div class="dh"><span>Chrome extension</span></div>
-      <p class="set-note"><span>Take a screenshot in Chrome, or scan what on the page gets looked at first and what to fix, write a prompt, and it starts a session here or goes to one as a follow-up. Install it once: in Chrome open <span class="m">chrome://extensions</span>, turn on Developer mode, press Load unpacked and pick the folder below. Then paste the pairing code in the extension's box.</span></p>
-      <div class="set-row">
-        <div class="sr-l"><b>Extension folder</b><small>Load unpacked points here.</small></div>
-        <div class="sr-r"><span class="path" title="${esc(S.extension?.folder || '')}">${esc(S.extension?.folder || '…')}</span><button type="button" class="btn sm" id="ext-folder" ${S.extension ? '' : 'disabled'}>${ico('folder')}Open</button></div>
-      </div>
-      <div class="set-row">
-        <div class="sr-l"><b>Pairing code</b><small>Only the extension with this code can send here. A new code cuts off the old one.</small></div>
-        <div class="sr-r" style="flex: none"><span class="m" id="ext-key">${esc(S.extension?.key || '…')}</span><button type="button" class="btn sm" id="ext-copy" ${S.extension ? '' : 'disabled'}>${ico('clipboard')}Copy</button><button type="button" class="btn sm quiet" id="ext-renew">New code</button></div>
-      </div>
-    </section>
-
-    <section class="set-sec">
-      <div class="dh"><span>MCP servers</span><span class="dh-r">${m.scanning ? '<span class="spark"></span>Reading…' : m.scannedAt ? `Read ${esc(ago(m.scannedAt))}` : 'Not read yet'}<button type="button" class="btn sm" id="mcp-scan" ${m.scanning ? 'disabled' : ''}>${ico('activity')}Read again</button></span></div>
-      <p class="set-note">The servers your sessions can use, from your Claude Code settings and claude.ai connectors. When an aura calls one, its logo marks that step in the session.</p>
-      ${m.error ? `<p class="set-note err">${ico('alert')}${esc(m.error)}</p>` : ''}
-      <div class="set-row">
-        <div class="sr-l"><b>MCP tools run without asking</b><small>Turn on "Ask first" on a server below to review every call to it. To review only deleting or sharing tools, see Advanced.</small></div>
-      </div>
-      <div class="mcp-list">${rows || `<p class="set-note">${m.scanning ? 'Reading your servers…' : 'No MCP servers found. Add one with <span class="m">claude mcp add</span>, then read again.'}</p>`}</div>
-      <input type="file" id="mcp-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,.ico" hidden>
-    </section>
-
-    <section class="set-sec">
-      <div class="dh"><span>Advanced</span></div>
-      <p class="set-note">Sessions run everything without stopping, like the Claude extension. Turn one on to make that kind of step wait for you in the inbox first.</p>
-      ${ASK_ROWS.map(([key, name, what]) => `<div class="set-row">
-        <div class="sr-l"><b>${name}</b><small>${what}</small></div>
-        <label class="switch"><input type="checkbox" data-ask-before="${key}" ${S.settings?.askBefore?.[key] === true ? 'checked' : ''}><span></span></label>
-      </div>`).join('')}
-    </section>
-  </div>`;
-  wireBrandRows(el, (patch, { live, focus }) => {
-    if (!live) return saveBrand(patch, focus);
-    S.settings = { ...S.settings, ...patch }; applyBrand(); // the picker previews as you drag, saves when it closes
-  });
-  if (S.claude) wireClaudeSection();
-  wireGeminiSection();
-  wireThemeCards(el, (id, ev) => { if (currentPalette() !== id) setPalette(id, ev); setTimeout(renderSettings, 380); });
-  $('#set-setup', el) && ($('#set-setup', el).onclick = () => openSetup({ rerun: true }));
-  $('#set-cwd').onclick = async (ev) => {
-    const btn = ev.currentTarget; busy(btn, true);
-    try {
-      const next = (await api('POST', '/api/pick-folder', { start: S.settings?.defaultCwd })).path;
-      if (next) { S.settings = { ...S.settings, defaultCwd: next }; await api('PUT', '/api/settings', { defaultCwd: next }); }
-    } catch (e) { toast(e.message, true); }
-    busy(btn, false); renderSettings();
-  };
-  if (S.extension === undefined) { S.extension = null; api('GET', '/api/extension').then((x) => { S.extension = x; renderSettings(); }, () => { S.extension = undefined; }); }
-  $('#ext-folder').onclick = async () => { try { await api('POST', '/api/open-path', { path: S.extension.folder }); } catch (e) { toast(e.message, true); } };
-  $('#ext-copy').onclick = async () => { try { await navigator.clipboard.writeText(S.extension.key); toast('Pairing code copied.'); } catch { toast('Could not copy; select the code and copy it.', true); } };
-  $('#ext-renew').onclick = async () => {
-    const a = await modal({ title: 'Make a new pairing code?', body: 'The extension stops working until you paste the new code in its box.', icon: 'lock',
-      actions: [{ id: 'renew', label: 'New code', kind: 'danger', lead: true }, { id: 'cancel', label: 'Keep this one', kind: 'primary', focus: true }] });
-    if (a !== 'renew') return;
-    try { S.extension = await api('POST', '/api/extension/renew'); toast('New pairing code made.'); } catch (e) { toast(e.message, true); }
-    renderSettings();
-  };
-  $('#set-max-active').onchange = async (ev) => {
-    const was = S.settings, patch = { maxActiveSessions: Number(ev.target.value) };
-    S.settings = { ...was, ...patch };
-    try { await api('PUT', '/api/settings', patch); } catch (e) { S.settings = was; toast(e.message, true); renderSettings(); }
-  };
-  $('#set-chat-size').onchange = (ev) => { PREF.chatSize = Number(ev.target.value); savePref(); applyChatSize(); };
-  $('#set-pill').onchange =(ev) => { PREF.hideUsagePill = !ev.target.checked; savePref(); renderUsagePill(); };
-  $('#set-sound').onchange = (ev) => { PREF.sound = ev.target.value; savePref(); playSound(PREF.sound); renderSettings(); };
-  $('#set-sound-play').onclick = () => playSound(soundChoice());
-  $('#set-notif') && ($('#set-notif').onclick = async () => { try { await Notification.requestPermission(); } catch {} renderSettings(); });
-  $('#mcp-scan').onclick = async () => { try { S.mcp = await api('POST', '/api/mcp/scan'); } catch (e) { toast(/not found/i.test(e.message) ? 'Restart Luma once (quit from the tray, open it again) to read MCP servers.' : e.message, true); } renderSettings(); };
-  let target = null;
-  const file = $('#mcp-file');
-  file.onchange = async () => {
-    const f = file.files?.[0]; file.value = '';
-    if (!f || !target) return;
-    if (f.size > 1024 * 1024) return toast('The logo is over 1 MB.', true);
-    try { const data = await readFileAs(f, 'dataURL'); S.mcp = await api('POST', '/api/mcp/logo', { name: target, data }); toast('Logo saved.'); } catch (e) { toast(e.message, true); }
-    renderSettings();
-  };
-  $$('input[data-ask-before]').forEach((box) => box.onchange = async () => {
-    const askBefore = {};
-    for (const [key] of ASK_ROWS) askBefore[key] = !!$(`input[data-ask-before="${key}"]`)?.checked;
-    S.settings = { ...S.settings, askBefore };
-    try { await api('PUT', '/api/settings', { askBefore }); } catch (e) { toast(e.message, true); }
-  });
-  $('.mcp-list').onchange = async (ev) => {
-    const box = ev.target.closest('input[data-ask]'); if (!box) return;
-    const name = box.closest('.mcp-row').dataset.name;
-    try { S.mcp = await api('PUT', '/api/mcp/ask', { name, ask: box.checked }); } catch (e) { toast(/not found/i.test(e.message) ? 'Restart Luma once to change this.' : e.message, true); box.checked = !box.checked; }
-  };
-  $('.mcp-list').onclick = async (ev) => {
-    const b = ev.target.closest('[data-a]'); if (!b) return;
-    const name = b.closest('.mcp-row').dataset.name;
-    if (b.dataset.a === 'upload') { target = name; file.click(); return; }
-    busy(b, true);
-    try { S.mcp = await api('POST', b.dataset.a === 'reset' ? '/api/mcp/logo/reset' : '/api/mcp/logo/fetch', { name }); } catch (e) { toast(e.message, true); }
-    renderSettings();
-  };
-  refocus();
-  el.scrollTop = top;
 }

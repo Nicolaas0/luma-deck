@@ -1,7 +1,6 @@
 /* The home: what the Sessions view shows when no session is open (design/home-2026-11-15, design/home-stats-2026-12-17). In the
-   middle an ASCII moon or sun, the greeting and the crew line, then loose numbers (waiting, tokens today, done, running) beside each
-   active plan's limits as a small bar chart (used, 0 to 100, as Claude shows them; design/home-aesthetic-2026-12-18 "Langit"),
-   and a bar per week for the last six months. The composer (the New session brief, built in
+   middle a whale of characters with the last six months on its back (ui/js/home-whale.js), the greeting and the crew line, then loose numbers (waiting, tokens today, done, running) beside each
+   active plan's limits as pips (used, 0 to 100, as Claude shows them). The composer (the New session brief, built in
    ui/js/composer.js homeComposer) sits at the bottom. The office lives in the list panel.
    The plan limits also live as a percent in the footer, on every view.
    Loaded before the ui/js/ files; it uses their helpers (S, esc, ico, avatar, who*, money …) only when called. */
@@ -23,6 +22,7 @@ async function loadAgUsage(force = false) {
 function paintUsage() {
   renderUsagePill();
   if (homeShowing()) paintHome(); // the Plan usage card; the composer is never touched
+  if (S.view === 'settings') provPaint(); // how much is used, on Settings > Providers
 }
 // used: 0-100. Calm until 80, a warning to 95, then red.
 const usedTone = (used) => (used == null ? 'off' : used >= 95 ? 'err' : used >= 80 ? 'warn' : 'ok');
@@ -127,8 +127,8 @@ const GLYPH = { bell: 'inbox', today: 'clock', bars: 'gauge', grid: 'activity' }
 const glyph = (k) => ico(GLYPH[k] || k).replace('<svg ', '<svg class="glyph" ');
 const cardHead = (id, g, title, right = '') => `<div class="hm-ch">${glyph(g)}<span id="${id}">${title}</span><span class="r">${right}</span></div>`;
 
-// The home is one narrow block (design/home-compact-2026-12-19, design 5 "Cakrawala" with sun 2 "Senja"): an ASCII picture of the
-// sun (or the moon) behind a skyline of the six months, the greeting, one line of four facts (waiting, done today, running, tokens
+// The home is one narrow block (design/home-compact-2026-12-19): the whale with the six months on its back
+// (design/home-hidup-2026-12-26, design 3 "Paus Kota"), the greeting, one line of four facts (waiting, done today, running, tokens
 // today), then a row per active plan with its limits as pips. The long story is in each title. Stars behind it at night.
 // Waiting on you: how many are pending and the newest one's kind. One item opens it, more open the inbox on Pending.
 function waitSeg() {
@@ -173,7 +173,7 @@ function limitSeg(u, prov) {
   const refresh = `<button type="button" class="hm-go" id="${claude ? 'dash-refresh' : 'ag-refresh'}" title="Read ${name}’s limits again" aria-label="Read ${name}’s limits again">${ico('restart')}</button>`;
   const pct = (w) => (w?.percent == null ? null : Math.max(0, Math.min(100, Math.round(w.percent))));
   // a window: its short name, ten pips (any use lights the first one), the number
-  const pips = (p) => Array.from({ length: 10 }, (_, i) => `<i${p && i < Math.max(1, Math.round(p / 10)) ? ' class="on"' : ''}></i>`).join('');
+  const pips = (p) => Array.from({ length: 10 }, (_, i) => `<i${p && i < Math.max(1, Math.round(p / 10)) ? ' class="on"' : ''} style="--i:${i}"></i>`).join('');
   const col = (p, k) => `<span class="hm-win t-${usedTone(p)}"><span class="k">${k}</span><span class="hm-pips">${pips(p)}</span><b>${p == null ? '–' : `${p}%`}</b></span>`;
   let h = null, w = null, why = '', tip;
   if (!u) { why = '<i class="spark"></i>reading…'; tip = `Reading ${name}’s limits`; }
@@ -193,49 +193,8 @@ function limitSeg(u, prov) {
   }
   return `<div class="hm-lim pv-${claude ? 'claude' : 'gem'}" title="${esc(tip)}"><span class="hm-ln">${providerMark(prov)}${name}${refresh}</span>${why ? `<span class="hm-why">${why}</span>` : `${col(h, claude ? 'ses' : '5h')}${col(w, 'wk')}`}</div>`;
 }
-// The picture over the greeting: by day a retro sun sitting on the horizon, cut by bands of '=' (yellow on top to pink at the
-// bottom), by night the lit moon; on the right one building per week of the six months, as tall as its tokens, this week in front,
-// on a ground line. Each building and its patch of ground carry data-w, so a hover names the week (wireWeeks), empty weeks too.
-function horizonArt(tokens, day) {
-  const W = 44, GROUND = 16, X0 = 14, TALL = 9, CX = 17, [CY, R] = day ? [15, 8.4] : [12, 6.6];
-  const g = Array.from({ length: GROUND + 1 }, () => Array.from({ length: W }, () => [' ', '']));
-  for (let r = 0; r < GROUND; r++) {
-    for (let c = 0; c < W; c++) {
-      const dx = (c - CX) * .6, dy = r - CY, d = Math.hypot(dx, dy); // a character is about 0.6 as wide as it is tall
-      if (d >= R) continue;
-      if (day) {
-        const o = r - Math.ceil(CY - R); // rows down from the top of the disc: solid on top, bands lower down
-        if ([1, 1, 1, 1, 0, 1, 1, 0, 1][o]) g[r][c] = ['=', `s${Math.min(5, Math.round(o * .68))}`];
-      } else {
-        // a sphere lit from behind on the right, so a crescent shows, with three craters
-        const nx = dx / R, ny = dy / R, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-        let l = nx * .9 - ny * .15 + nz * .25;
-        for (const [kx, ky, kr] of [[3.2, -2, 1.3], [4.4, 2.2, .9], [2, 3.8, .8]]) if (Math.hypot(dx - kx, dy - ky) < kr) l -= .22;
-        if (l > .05) g[r][c] = ['.:-=+*#%@'[Math.min(8, Math.floor(l * 9))], 'moon'];
-      }
-    }
-  }
-  const max = Math.max(...tokens, 0) || 1, last = tokens.length - 1;
-  tokens.forEach((v, i) => {
-    const h = v ? Math.max(1, Math.round((v / max) * TALL)) : 0, cls = `wb${i === last ? ' now' : ''}`;
-    for (let k = 1; k <= h; k++) g[GROUND - k][X0 + i] = [k === h ? '=' : '#', cls, i];
-  });
-  for (let c = 0; c < W; c++) { const i = c - X0; g[GROUND][c] = i >= 0 && i <= last ? ['¯', 'wb g', i] : ['¯', 'g']; }
-  while (g.length > 1 && g[0].every(([ch]) => ch === ' ')) g.shift();
-  // a week's cell is its own element; the rest goes in runs of one colour
-  return g.map((row) => {
-    let s = '', cur = '';
-    for (const [ch, cls, w] of row) {
-      if (w != null) { if (cur) s += '</span>'; cur = ''; s += `<i class="${cls}" data-w="${w}">${ch}</i>`; continue; }
-      if (cls !== cur) { if (cur) s += '</span>'; if (cls) s += `<span class="${cls}">`; cur = cls; }
-      s += ch;
-    }
-    return s + (cur ? '</span>' : '');
-  }).join('\n');
-}
-// The six months as the skyline (horizonArt) with the totals under it. Hover a building: the heatmap's old tooltip names the week,
-// its tokens, price and crew.
-function weeksLine(f, day) {
+// The six months, a week each: what the whale carries (tokens) and what the tooltip says (the week, its tokens, price and crew).
+function weekFacts(f) {
   const weeks = f.weeks.map((wk) => {
     const days = wk.filter((d) => !d.future), crew = new Map();
     for (const d of days) for (const s of d.crew) if (!crew.has(s.nakamaId)) crew.set(s.nakamaId, s);
@@ -247,29 +206,45 @@ function weeksLine(f, day) {
     v: w.n ? `${fmtTok(w.tokens)} · ${money(w.cost)}` : 'No sessions',
     n: w.n, faces: w.crew.slice(0, 5).map((s) => ({ name: whoName(s), color: whoColor(s), icon: whoIcon(s) })),
   }));
-  const total = f.tokens ? `${fmtTok(f.tokens, false)} tokens · ${money(f.cost)}` : 'Nothing yet';
-  return `<pre class="hm-hz wbars${day ? '' : ' night'}" role="img" aria-label="Tokens per week over the last six months: ${esc(total)}" data-tips='${JSON.stringify(tips).replace(/'/g, '&#39;')}'>${horizonArt(weeks.map((w) => w.tokens), day)}</pre><div class="hm-cap"><span class="hm-wl">6 months</span> · <span class="hm-wt" title="At API prices">${esc(total)}</span></div><div class="htip" role="tooltip"><b></b><span class="hv"></span><span class="hw"></span></div>`;
+  return { tokens: weeks.map((w) => w.tokens), tips, total: f.tokens ? `${fmtTok(f.tokens, false)} tokens · ${money(f.cost)}` : 'Nothing yet' };
 }
-// Hover a week: the tooltip sits over the top of its building (kept inside the block), with the crew's faces.
+// The fish: the sessions the fact "running" counts, six at most. With more, the last fish stands for the rest.
+function homeFish() {
+  const live = S.sessions.filter((s) => !s.parentId && LIVE.includes(s.status)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const fish = live.map((s) => { const n = whoName(s); return { id: s.id, name: n.length > 12 ? `${n.slice(0, 11)}…` : n, color: whoColor(s) }; });
+  return fish.length > 6 ? [...fish.slice(0, 5), { id: 'rest', name: `+${fish.length - 5} more`, color: null }] : fish;
+}
+// The whale is built once with the home and only told what changed. A session that was live at the last look and is done now makes it
+// spout, one that failed makes it frown; news from while the home was away shows on the way back.
+function paintWhale(box, f) {
+  const w = weekFacts(f);
+  if (!box._whale) {
+    box.innerHTML = '<canvas class="hm-whale" role="img"></canvas><div class="hm-cap"><span class="hm-wl">6 months</span> · <span class="hm-wt" title="At API prices"></span></div><div class="htip" role="tooltip"><b></b><span class="hv"></span><span class="hw"></span></div>';
+    box._whale = homeWhale($('.hm-whale', box)); wireWeeks(box);
+  }
+  box._tips = w.tips;
+  if (box._total !== w.total) { box._total = w.total; $('.hm-wt', box).textContent = w.total; $('.hm-whale', box).setAttribute('aria-label', `Tokens per week over the last six months: ${w.total}`); }
+  box._whale.set({ weeks: w.tokens, running: homeFish(), waiting: pendingReviews().length });
+  const was = box._live, now = S.sessions.filter((s) => !s.parentId && was?.has(s.id)).map((s) => s.status);
+  if (now.includes('error')) box._whale.event('error'); else if (now.includes('done')) box._whale.event('done');
+  box._live = new Set(S.sessions.filter((s) => !s.parentId && LIVE.includes(s.status)).map((s) => s.id));
+}
+// Hover a week: the tooltip sits over the top of its tower (kept inside the block), with the crew's faces.
 function wireWeeks(el) {
-  const bars = $('.wbars', el); if (!bars) return;
-  const tips = JSON.parse(bars.dataset.tips || '[]'), tip = $('.htip', el);
-  bars.onmouseover = (e) => {
-    const hit = e.target.closest('.wb[data-w]'); if (!hit) return;
-    const d = tips[Number(hit.dataset.w)]; if (!d) return;
-    const cells = $$(`.wb[data-w="${hit.dataset.w}"]`, bars), c = cells[0]; // the first in the text is the top of the building
+  const cv = $('.hm-whale', el), tip = $('.htip', el); let on = null;
+  const hide = () => { on = null; tip.classList.remove('on'); el._whale.hot(null); };
+  cv.addEventListener('pointermove', (e) => {
+    const i = el._whale.weekAt(e), d = el._tips[i]; if (i == null || !d) return hide(); if (i === on) return;
+    on = i; el._whale.hot(i);
     $('b', tip).textContent = d.t;
     $('.hv', tip).textContent = d.v;
     $('.hw', tip).innerHTML = d.n ? `${d.faces.map((f) => avatar(f.name, f.color, 'sm', f.icon)).join('')}<span>${d.n} session${d.n > 1 ? 's' : ''}</span>` : '';
     tip.classList.add('on');
-    const r = c.getBoundingClientRect(), hr = el.getBoundingClientRect(), w = tip.offsetWidth;
-    const x = Math.max(w / 2 + 2, Math.min(hr.width - w / 2 - 2, r.left - hr.left + r.width / 2));
-    tip.style.left = `${x}px`; tip.style.top = `${r.top - hr.top}px`;
-    tip.style.setProperty('--ax', `${r.left - hr.left + r.width / 2 - x}px`); // the arrow stays on the bar when the box is clamped
-    for (const x2 of $$('.wb.hot', bars)) x2.classList.remove('hot');
-    for (const x2 of cells) x2.classList.add('hot');
-  };
-  bars.onmouseleave = () => { tip.classList.remove('on'); for (const x of $$('.wb.hot', bars)) x.classList.remove('hot'); };
+    const p = el._whale.spot(i), hr = el.getBoundingClientRect(), w = tip.offsetWidth, x0 = p.x - hr.left, x = Math.max(w / 2 + 2, Math.min(hr.width - w / 2 - 2, x0));
+    tip.style.left = `${x}px`; tip.style.top = `${p.y - hr.top}px`;
+    tip.style.setProperty('--ax', `${x0 - x}px`); // the arrow stays on the tower when the box is clamped
+  });
+  cv.addEventListener('pointerleave', hide);
 }
 function homeCards(f = spendFacts()) {
   const t = todayFacts(f);
@@ -293,14 +268,27 @@ function renderHome(el) {
     home.innerHTML = `<div class="hm-col"><div class="hm-stars" aria-hidden="true">${starsHtml()}</div><main class="home"><div class="hm-mid"><div class="hm-weeks heat"></div><header class="hm-head"></header><section class="hm-cards" aria-label="Today at a glance"></section></div><div class="hm-slot"></div></main></div>`;
     el.replaceChildren(home);
     homeComposer(home); home._prefill = S.composing; // ui/js/composer.js: the brief, the chip, the menu and the creatures
+    home._new = true;
   }
   if (home.parentNode !== el) el.replaceChildren(home);
   el.dataset.key = '__home';
   if (S.composing && home._prefill !== S.composing) { home._prefill = S.composing; home._ns.prefill(S.composing); }
   paintHome();
+  if (home._new && home.checkVisibility()) { home._new = false; homeEnter(home); } // Luma can open on the inbox: then the home is built unseen
+}
+// The first time the home shows, the words come up with the whale: the greeting letter by letter, then the numbers and the pips like
+// bubbles (style.css .hm-enter). After that the greeting is plain text again.
+function homeEnter(home) {
+  if (reduced()) return;
+  const h = $('.hm-hi', home), html = h.innerHTML, letters = document.createTreeWalker(h, NodeFilter.SHOW_TEXT), texts = []; let i = 0;
+  h.setAttribute('aria-label', h.textContent);
+  while (letters.nextNode()) texts.push(letters.currentNode);
+  for (const t of texts) t.replaceWith(...[...t.data].map((c) => { if (c === ' ') return c; const el = document.createElement('i'); el.textContent = c; el.style.setProperty('--i', i++); return el; }));
+  home.classList.add('hm-enter');
+  setTimeout(() => { home.classList.remove('hm-enter'); h.innerHTML = html; h.removeAttribute('aria-label'); }, 1800);
 }
 // Redraw only what changed, as strings: the greeting and live line, then each segment of the strip on its own (a swap loses focus
-// inside that segment only), then the picture (its sun or moon and its weeks). Never the composer, so the 30 s timer and every
+// inside that segment only), then the whale is told the news. Never the composer, so the 30 s timer and every
 // session, review, usage, office or settings event leave a typed brief alone.
 function paintHome() {
   const home = $('#session-detail #home'); if (!home) return;
@@ -313,16 +301,14 @@ function paintHome() {
   while (box.children.length > cards.length) box.lastElementChild.remove();
   cards.forEach((c, i) => { if (old[i] === c) return; const cur = box.children[i]; if (cur) cur.outerHTML = c; else box.insertAdjacentHTML('beforeend', c); });
   home._cards = cards;
-  const weeks = weeksLine(f, day), wl = $('.hm-weeks', home);
-  if (home._weeks !== weeks) { wl.innerHTML = weeks; home._weeks = weeks; wireWeeks(wl); }
+  paintWhale($('.hm-weeks', home), f);
   $('#dash-refresh', home) && ($('#dash-refresh', home).onclick = (ev) => { const b = ev.currentTarget; b.classList.add('spin'); loadUsage(true).finally(() => b.classList.remove('spin')); }); // unchanged numbers keep the segment, so stop the spin here
   $('#ag-refresh', home) && ($('#ag-refresh', home).onclick = (ev) => { const b = ev.currentTarget; b.classList.add('spin'); loadAgUsage(true).finally(() => b.classList.remove('spin')); });
-  // one item waiting opens it; none or more open the inbox on Pending
+  // one item waiting opens it; none or more open the inbox on the first that waits
   $('#hm-inbox', home).onclick = (ev) => {
     const id = ev.currentTarget.dataset.review;
     if (id) return openReview(id);
-    S.inboxFilter = 'pending'; S.sel.review = null;
-    $$('#inbox-filter button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'pending'));
+    S.sel.review = null;
     showView('inbox');
   };
   home._ns?.sync(); // the crew or the teams changed: the chip, the creatures

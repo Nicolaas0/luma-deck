@@ -4,8 +4,6 @@
 S.handins = {}; // review id -> data | 'loading' | { error }
 S.handinOpen = new Map(); // review id -> Set of open file indexes
 S.handinMore = new Set(); // `${review id}:${i}` long diffs shown in full
-S.handinChg = new Set(); // review ids whose Changes box is unfolded (folded by default)
-S.sumOpen = new Set(); // review ids whose whole summary is shown
 const DIFF_FIRST = 600;
 const baseName = (p) => String(p || '').split(/[\\/]/).pop();
 function visualSrc(r, h, file, p) { return file ? `/api/reviews/${encodeURIComponent(r.id)}/asset/${encodeURIComponent(file)}` : fileUrl(p, h.cwd); }
@@ -77,67 +75,6 @@ function optionThumbs(r, h, q) {
   if (!h || h === 'loading' || h.error) return out;
   visualsOf(r, h).forEach((x, i) => { if (x.kind === 'option' && x.link.q.id === q.id && !out.has(x.link.o.id)) out.set(x.link.o.id, { i, src: visualSrc(r, h, x.file, x.path) }); });
   return out;
-}
-function visualsHtml(r, h) {
-  const items = visualsOf(r, h);
-  if (!items.length) return '';
-  const done = r.status !== 'pending';
-  const img = (x, alt) => `<img src="${esc(visualSrc(r, h, x.file, x.path))}" alt="${esc(alt)}" loading="lazy" onerror="this.closest('.vis-shot, .vo-img')?.classList.add('broken')"><span class="vis-broken">${ico('image')}Image not found</span>`;
-  const shot = (x, i, label) => `<button type="button" class="vis-shot" data-vis="${i}" aria-label="Open ${esc(x.caption || baseName(x.path))} large">${label ? `<span class="vis-tag">${label}</span>` : ''}${img(x, x.caption || baseName(x.path))}</button>`;
-  const cap = (x) => `<figcaption>${x.caption ? `<span class="vis-cap">${esc(x.caption)}</span>` : ''}<span class="vis-file mono" title="${esc(x.path)}">${esc(baseName(x.path))}</span></figcaption>`;
-  // a fix: the before laid over the after, a handle drags the line
-  const fix = (x, i) => `<figure class="vis-fig pair"><div class="vis-cmp" style="--pos:50%">
-      <div class="vis-shot">${img(x, x.caption || baseName(x.path))}<img class="vis-before" src="${esc(visualSrc(r, h, x.beforeFile, x.before))}" alt="Before" loading="lazy"></div>
-      <span class="vis-tag">Before</span><span class="vis-tag after">After</span><span class="vis-line" aria-hidden="true"></span>
-      <input type="range" min="0" max="100" value="50" class="vis-range" aria-label="Slide between before and after">
-      <button type="button" class="vis-open" data-vis="${i}" title="View large, side by side" aria-label="Open ${esc(x.caption || baseName(x.path))} large">${ico('external')}</button></div>${cap(x)}</figure>`;
-  const recd = (x) => (x.link.q.recommended || []).includes(x.link.o.id);
-  const card = (x, i) => x.kind === 'base'
-    ? `<figure class="vo base"><button type="button" class="vo-img" data-vis="${i}" aria-label="Open the current state large">${img(x, 'Current')}</button><figcaption><b>Current</b><span>${esc(x.caption && x.caption !== 'Current' ? x.caption : 'What it looks like today')}</span></figcaption></figure>`
-    : `<figure class="vo" data-pick="${esc(x.link.q.id)}" data-opt="${esc(x.link.o.id)}"><button type="button" class="vo-img" data-vis="${i}" aria-label="Open ${esc(x.link.o.label)} large">${img(x, x.link.o.label)}${recd(x) ? '<span class="vo-rec">Recommended</span>' : ''}</button>
-        <figcaption><b>${esc(x.link.o.label)}</b>${capRest(x) ? `<span>${esc(capRest(x))}</span>` : ''}</figcaption>
-        ${done ? '' : `<button type="button" class="btn sm vo-pick" data-pickbtn>${ico('check')}<span>Pick</span></button>`}</figure>`;
-  // One board per question (20 Dec 2026): options of several questions in one grid read as one choice. A baseline belongs
-  // to the question of the next option image after it; one left over goes to the first question without one.
-  const idx = items.map((x, i) => ({ x, i }));
-  const qList = r.questions || [];
-  const groups = [], byQ = new Map(), seen = new Set(), loose = [], rest = [], fixes = [];
-  let wait = null;
-  for (const it of idx) {
-    const x = it.x;
-    if (x.kind === 'base') { if (wait) loose.push(wait); wait = it; continue; }
-    if (x.kind === 'option') {
-      let g = byQ.get(x.link.q.id);
-      if (!g) { g = { q: x.link.q, base: null, cards: [] }; byQ.set(x.link.q.id, g); groups.push(g); }
-      if (wait && !g.base) { g.base = wait; wait = null; }
-      const k = `${x.link.q.id}:${x.link.o.id}`;
-      if (seen.has(k)) rest.push(it); else { seen.add(k); g.cards.push(it); }
-    } else if (x.kind === 'fix') fixes.push(it); else rest.push(it);
-  }
-  if (wait) loose.push(wait);
-  for (const it of loose) { const g = groups.find((y) => !y.base); if (g) g.base = it; else rest.push(it); }
-  // questions in their order, options in the order the question lists them
-  groups.sort((a, b) => qList.indexOf(a.q) - qList.indexOf(b.q));
-  for (const g of groups) { const ord = (c) => g.q.options.findIndex((o) => o.id === c.x.link.o.id); g.cards.sort((a, b) => ord(a) - ord(b)); }
-  const nOpts = groups.reduce((a, g) => a + g.cards.length, 0);
-  const many = groups.length > 1;
-  const group = (g) => `<div class="vo-group" data-qgroup="${esc(g.q.id)}">${many ? `<div class="vo-qh"><span class="vo-qn">Question ${qList.indexOf(g.q) + 1}</span><span class="vo-qt">${esc(g.q.text)}</span></div>` : ''}
-      <div class="vo-board">${[g.base, ...g.cards].filter(Boolean).map(({ x, i }) => card(x, i)).join('')}</div></div>`;
-  const restFig = (it) => { const label = it.x.kind === 'option' ? it.x.link.o.label : ''; return `<figure class="vis-fig">${shot(it.x, it.i, '')}<figcaption>${label ? `<span class="vis-opt">${esc(label)}</span>` : ''}${it.x.caption ? `<span class="vis-cap">${esc(it.x.caption)}</span>` : ''}</figcaption></figure>`; };
-  const sub = [many ? `${groups.length} questions` : '', nOpts ? `${nOpts} options` : '', fixes.length ? `${fixes.length} before/after` : '', rest.length ? `${rest.length} image${rest.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
-  return `<section class="rv-sec vis-box"><div class="box-head"><h3>Visuals</h3><span class="box-sub">${sub}${nOpts && !done ? ' · pick an option from its image' : ''}</span></div>
-    ${groups.length ? `<div class="vo-groups${many ? ' many' : ''}">${groups.map(group).join('')}</div>` : ''}
-    ${fixes.length ? `<div class="vis-fixes">${fixes.map(({ x, i }) => fix(x, i)).join('')}</div>` : ''}
-    ${rest.length ? `${groups.length || fixes.length ? '<div class="vis-more-h">More images</div>' : ''}<div class="vis-grid${groups.length || fixes.length ? ' small' : ''}${rest.length === 1 ? ' one' : ''}">${rest.map(restFig).join('')}</div>` : ''}</section>`;
-}
-// Cards follow the answers: a picked option's card is lit, and Pick on a card ticks the answer.
-function syncPicks(el) {
-  $$('.vo[data-pick]', el).forEach((c) => {
-    const inp = $(`input[data-q="${CSS.escape(c.dataset.pick)}"][value="${CSS.escape(c.dataset.opt)}"]`, el);
-    const on = !!inp?.checked;
-    c.classList.toggle('picked', on);
-    const b = $('[data-pickbtn] span', c); if (b) b.textContent = on ? 'Picked' : 'Pick';
-  });
 }
 function pickOption(el, qid, oid) {
   const inp = $(`input[data-q="${CSS.escape(qid)}"][value="${CSS.escape(oid)}"]`, el);
@@ -211,7 +148,7 @@ function changeRowHtml(r, h, f, i, open) {
   } else if (f.kind === 'image') {
     const vm = visualsOf(r, h), vi = vm.findIndex((v) => v.path === f.path);
     stat = vi >= 0 ? `<button type="button" class="cf-thumb" data-vis="${vi}" aria-label="Open ${esc(baseName(f.path))}"><img src="${esc(visualSrc(r, h, vm[vi].file, f.path))}" alt="" loading="lazy"></button>` : '';
-    why = 'Image, shown under Visuals';
+    why = vi >= 0 ? 'Image, shown under Images' : 'Image';
   } else why = { nobefore: 'No before copy to compare with (changed by a command, no backup handed in)', big: 'Too large to diff', binary: 'Binary file', dir: 'Folder, not diffed', missing: 'File not found now', error: `Could not read: ${f.error || ''}` }[f.kind] || '';
   const head = `<div class="cf-row${canOpen ? ' can' : ''}"${canOpen ? ` role="button" tabindex="0" aria-expanded="${open}" data-cf="${i}"` : ''}>
       <span class="cf-chev">${canOpen ? ico('chevron') : ''}</span>${name}${act}${stat}${fileLink}
@@ -219,62 +156,55 @@ function changeRowHtml(r, h, f, i, open) {
     </div>`;
   return `<div class="cf${open ? ' open' : ''}${f.backupOnly ? ' dim' : ''}">${head}${canOpen && open ? `<div class="cf-body">${diffHtml(f, r.id, i)}</div>` : ''}</div>`;
 }
+// images already under Images are not listed again: [{ f, i }], the index is the hand-in's own
+function changedRows(r, h) {
+  const slash = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const shown = new Set(visualsOf(r, h).flatMap((v) => [slash(v.path), slash(v.before)]));
+  return h.files.map((f, i) => ({ f, i })).filter(({ f }) => !(f.kind === 'image' && shown.has(slash(f.path))));
+}
+const filesOf = (r) => { const h = S.handins[r.id]; return !r.changes?.length ? 0 : h && h !== 'loading' && !h.error ? changedRows(r, h).length : r.changes.length; };
+const plusMinus = (r) => {
+  const h = S.handins[r.id], text = h && h !== 'loading' && !h.error ? h.files.filter((f) => f.kind === 'text' && !f.backupOnly) : [];
+  return text.length ? `<span class="plus">+${text.reduce((a, f) => a + (f.added || 0), 0)}</span> <span class="minus">−${text.reduce((a, f) => a + (f.removed || 0), 0)}</span>` : '';
+};
+const filesLineHtml = (r) => { const n = filesOf(r); return `${ico('file')}<b>${n} file${n === 1 ? '' : 's'}</b><span>${plusMinus(r)}</span>${ico('chevron')}`; };
+// What the Files line opens
 function changesHtml(r, h) {
   if (!r.changes?.length) return '';
   if (!h || h === 'loading' || h.error) {
     const msg = h?.error ? `<div class="d-note">${ico('alert')}Diffs could not be loaded: ${esc(h.error)}</div>` : '<div class="d-note">Loading diffs…</div>';
     const row = (c) => `<div class="cf"><div class="cf-row"><span class="cf-chev"></span>${pathHtml(c.path)}<span class="chg ${esc(c.action)}">${esc(c.action)}</span>${c.note ? `<div class="cf-note"><span>${mdInline(c.note, h?.cwd)}</span></div>` : ''}</div></div>`;
-    const expanded = S.handinChg.has(r.id);
-    return `<div class="rv-fold chg-fold${expanded ? ' open' : ''}"><div class="fold-head"><button type="button" class="fold-btn" data-chgfold aria-expanded="${expanded}">${ico('chevron')}<h3>Changes</h3><span class="ld-dots" aria-hidden="true"></span><span class="ld-meta"><span>${r.changes.length} file${r.changes.length === 1 ? '' : 's'}${h?.error ? '' : ' · loading'}</span></span></button></div>${expanded || h?.error ? `${msg}<div class="cf-list">${r.changes.map(row).join('')}</div>` : ''}</div>`;
+    return `${msg}<div class="cf-list">${r.changes.map(row).join('')}</div>`;
   }
   if (!S.handinOpen.has(r.id)) S.handinOpen.set(r.id, defaultOpen(h.files));
   const open = S.handinOpen.get(r.id);
-  const text = h.files.filter((f) => f.kind === 'text' && !f.backupOnly);
-  const add = text.reduce((a, f) => a + (f.added || 0), 0), rem = text.reduce((a, f) => a + (f.removed || 0), 0);
   const openable = h.files.map((f, i) => (f.kind === 'text' && !f.backupOnly && f.hunks?.length ? i : -1)).filter((i) => i >= 0);
   const allOpen = openable.length && openable.every((i) => open.has(i));
   const live = h.frozen ? '' : `<div class="d-note">${ico('info')}This hand-in is older than saved diffs, so it is compared with the files as they are now. Edits made after the hand-in show up too.</div>`;
-  // images already under Visuals are counted, not listed again
-  const slash = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
-  const shown = new Set(visualsOf(r, h).flatMap((v) => [slash(v.path), slash(v.before)]));
-  const inVis = (f) => f.kind === 'image' && shown.has(slash(f.path));
-  const rows = h.files.map((f, i) => ({ f, i })).filter(({ f }) => !inVis(f));
-  const imgs = h.files.length - rows.length;
-  const expanded = S.handinChg.has(r.id);
-  const what = [rows.length ? `${rows.length} file${rows.length === 1 ? '' : 's'}` : '', imgs ? `${imgs} image${imgs === 1 ? '' : 's'} under Visuals` : ''].filter(Boolean).join(' · ');
-  return `<div class="rv-fold chg-fold${expanded ? ' open' : ''}">
-    <div class="fold-head"><button type="button" class="fold-btn" data-chgfold aria-expanded="${expanded}">${ico('chevron')}<h3>Changes</h3><span class="ld-dots" aria-hidden="true"></span><span class="ld-meta"><span>${what}</span>${text.length ? `<span class="plus">+${add}</span><span class="minus">−${rem}</span>` : ''}</span></button>
-      ${expanded && openable.length ? `<button type="button" class="btn sm quiet" data-cfall>${allOpen ? 'Collapse all' : 'Expand all'}</button>` : ''}</div>
-    ${expanded ? `${live}${rows.length ? `<div class="cf-list">${rows.map(({ f, i }) => changeRowHtml(r, h, f, i, open.has(i))).join('')}</div>` : ''}` : ''}</div>`;
+  const rows = changedRows(r, h);
+  return `${live}${openable.length > 1 ? `<div class="cf-top"><button type="button" class="btn sm quiet" data-cfall>${allOpen ? 'Collapse all' : 'Expand all'}</button></div>` : ''}<div class="cf-list">${rows.map(({ f, i }) => changeRowHtml(r, h, f, i, open.has(i))).join('')}</div>`;
 }
 function fillHandin(r) {
   const el = $('#review-detail');
   const h = S.handins[r.id];
-  const vis = $('#hi-visuals', el), chg = $('#hi-changes', el);
-  if (vis) vis.innerHTML = h && h !== 'loading' && !h.error ? visualsHtml(r, h) : '';
+  const chg = $('#hi-changes', el);
   if (chg) chg.innerHTML = changesHtml(r, h);
-  renderChips(r); // options, images and files are known now
   // the answers get their thumbnails now that the images are known; what is ticked stays ticked
   const qs = $('#qs', el);
   if (qs && r.questions?.length && h && h !== 'loading' && !h.error) {
     const done = r.status !== 'pending';
     const now = collectAnswers(el, r.questions);
     qs.innerHTML = r.questions.map((q) => questionHtml(q, done, done ? r.outcome?.answers?.[q.id] : now[q.id], optionThumbs(r, h, q))).join('');
-    syncAnswered(el, r);
   }
+  paintViewer(r); // after the answers: it reads what is ticked
+  paintParts(r); // the images and files are known now
   wireHandin(r);
 }
 function wireHandin(r) {
   const el = $('#review-detail');
   const h = S.handins[r.id];
-  const fold = $('[data-chgfold]', el);
-  if (fold) fold.onclick = () => { S.handinChg.has(r.id) ? S.handinChg.delete(r.id) : S.handinChg.add(r.id); $('#hi-changes', el).innerHTML = changesHtml(r, h); wireHandin(r); $('[data-chgfold]', el)?.focus(); };
   if (!h || h === 'loading' || h.error) return;
   const refresh = () => { $('#hi-changes', el).innerHTML = changesHtml(r, h); wireHandin(r); };
-  $$('[data-vis]', el).forEach((b) => b.onclick = () => openGallery(r, h, Number(b.dataset.vis)));
-  $$('.vis-cmp', el).forEach((c) => { const rg = $('.vis-range', c); rg.oninput = () => c.style.setProperty('--pos', `${rg.value}%`); });
-  $$('.vo[data-pick] [data-pickbtn]', el).forEach((b) => b.onclick = () => { const c = b.closest('.vo'); pickOption(el, c.dataset.pick, c.dataset.opt); });
-  syncPicks(el);
   $$('[data-cf]', el).forEach((row) => {
     const toggle = () => { const i = Number(row.dataset.cf); const s = S.handinOpen.get(r.id); s.has(i) ? s.delete(i) : s.add(i); refresh(); $(`[data-cf="${i}"]`, el)?.focus(); };
     row.onclick = (ev) => { if (ev.target.closest('a, button')) return; toggle(); };
@@ -303,7 +233,7 @@ function openGallery(r, h, start) {
     const x = items[at];
     const title = x.kind === 'option' ? `${x.link.o.label}${x.caption && normCap(x.caption) !== normCap(x.link.o.label) ? ` · ${x.caption}` : ''}` : x.kind === 'base' ? `Current${x.caption && x.caption !== 'Current' ? ` · ${x.caption}` : ''}` : x.caption || baseName(x.path);
     const img = (file, p, label) => `<figure>${label ? `<figcaption>${label}</figcaption>` : ''}<img src="${esc(visualSrc(r, h, file, p))}" alt="${esc(title)}"></figure>`;
-    // an option can be picked from here too; it ticks the answer under Your decision
+    // an option can be picked from here too; it ticks the answer under Question
     const inp = x.kind === 'option' && r.status === 'pending' ? $(`input[data-q="${CSS.escape(x.link.q.id)}"][value="${CSS.escape(x.link.o.id)}"]`, detail) : null;
     const pick = inp ? `<button class="btn sm${inp.checked ? '' : ' primary'}" type="button" data-gl="pick">${ico('check')}${inp.checked ? 'Picked' : 'Pick this'}</button>` : '';
     d.setAttribute('aria-label', title);

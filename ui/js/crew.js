@@ -332,7 +332,7 @@ function crewStage(el, n) {
         ${isText ? `<footer><span>Ctrl+Enter ${n.id ? 'saves' : 'keeps it'}</span><button type="button" class="btn quiet" id="au-cancel">Cancel</button><button type="submit" class="btn primary" id="au-save"${n.id ? ' disabled' : ''}>${n.id ? 'Save' : 'Done'}</button></footer>` : ''}</form>`
       : `<div class="au-rows">${K.rows(n).map(([k, i, l, v]) => `<button type="button" class="au-row" data-row="${k}">${ico(i)}<b>${l}</b><span class="v">${v}</span>${ico('chevron')}</button>`).join('')}</div>
         <div class="au-cta">${n.id
-          ? `${isCls ? `<button type="button" class="btn primary" id="rl-add">${ico('plus')}Add aura</button>` : `<button type="button" class="btn primary" id="nk-start">${ico('play')}Start session</button>`}<button type="button" class="btn icon" id="${p}delete" title="Delete ${K.noun}" aria-label="Delete ${K.noun}">${ico('trash')}</button>`
+          ? `${isCls ? `<button type="button" class="btn primary" id="rl-add">${ico('plus')}Add aura</button>` : `<button type="button" class="btn primary" id="nk-start">${ico('play')}Start session</button>`}<button type="button" class="btn icon quiet del" id="${p}delete" title="Delete ${K.noun}" aria-label="Delete ${K.noun}">${ico('trash')}</button>`
           : `<button type="button" class="btn primary" id="${p}create"${n.name ? '' : ' disabled'}>${ico('check')}Create ${K.noun}</button><button type="button" class="btn" id="${p}discard">Discard</button>`}</div>`}</section>
     </div></div>`;
   wireCard(el);

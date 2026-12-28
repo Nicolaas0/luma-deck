@@ -102,7 +102,7 @@ function wireMods(el, id) {
       <div id="md-items"></div>
       <textarea id="md-ta" class="pm-ta" placeholder="Paste a screenshot, a link, long text or code here, or drop files. Short text you type is saved as a note." aria-label="Add knowledge to ${esc(m.name)}"></textarea>
       <div id="md-tray"></div>
-      <div class="btnrow pm-add"><button class="btn primary" type="button" id="md-add">${ico('plus')}Add</button><button class="btn" type="button" id="md-attach">${ico('paperclip')}Attach files</button><button class="btn" type="button" id="md-folder" title="Tag files or folders as context (Ctrl+Shift+E)">${ico('folder')}Tag files or folders</button><span class="help">Ctrl+Enter adds typed text.</span><button class="btn danger sm md-del" type="button" id="md-del">${ico('trash')}Delete mod</button></div>
+      <div class="btnrow pm-add"><button class="btn primary" type="button" id="md-add">${ico('plus')}Add</button><button class="btn" type="button" id="md-attach">${ico('paperclip')}Attach files</button><button class="btn" type="button" id="md-folder" title="Tag files or folders as context (Ctrl+Shift+E)">${ico('folder')}Tag files or folders</button><span class="help">Ctrl+Enter adds typed text.</span><button class="btn quiet sm del md-del" type="button" id="md-del">${ico('trash')}Delete mod</button></div>
     </div>`;
     wireEditor(host, m.id);
     if (focusName) { const i = $('#md-name', host); i.focus(); i.select(); }

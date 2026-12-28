@@ -1,6 +1,7 @@
 /* Plan groups (22 Dec 2026, design/plan-group-2026-12-22, design 2 "Satu baris"): the sessions of one plan (server/plans.js) are one row
    in the session list, wherever and whenever they ran. The row carries the plain project logo like any other row (the progress ring went
-   on 23 Dec 2026; the count is in the tooltip); it opens to its phases on a rail, each with its phase number and its own name instead of the plan title they all start with.
+   on 23 Dec 2026; the count is in the tooltip); it opens to its phases on a rail, each with a status icon (design/stepper-2026-12-26, design 2 "Ikon status"; the number is in
+   the tooltip) and its own name instead of the plan title they all start with. A phase worked more than once shows its icon and name once.
    GET /api/plans gives every plan in the folders sessions ran in (no checklists); a server from before it gives none and the list stays flat.
    A group is a stand-in session ({ planGroup: plan, id: 'plan:<file>' }) that takes the place of its members in the tree the list draws
    (renderSessions). sessionTree() itself is not touched: the home, the office and the Projects pages still see plain sessions. */
@@ -55,9 +56,16 @@ function planTree({ roots, kids }) {
 function planState(g, kids) {
   const st = kids[g.id].map((s) => ({ top: g.tops.has(s.id), ...treeState(s, kids) }));
   const live = st.filter((x) => x.live).length, check = st.filter((x) => x.check && (x.top || x.need)).length;
-  return { live: live > 0, check: check > 0, need: st.some((x) => x.need), unseen: st.some((x) => x.unseen && x.top), unseenN: st.filter((x) => x.unseen && x.top).length, n: { live, check }, born: g.createdAt };
+  return { live: live > 0, check: check > 0, need: st.some((x) => x.need), unseen: st.some((x) => x.unseen && x.top), n: { live, check }, born: g.createdAt };
 }
 function planGroupTone(g, kids) { const t = treeTone(g, kids); return t === 'off' && STATUS_TONE[g.last.status] === 'err' ? 'err' : t; }
+
+// The icon of a phase: a check, a turning ring, "!", "×", an open ring (stopped before it was done), a dashed ring (next), a list (wrote the plan).
+const PHASE_RING = '<circle cx="12" cy="12" r="8.5"/>';
+const PHASE_ICO = { ok: PHASE_RING + '<path d="m8.6 12.3 2.4 2.3 4.4-4.8"/>', live: '<circle cx="12" cy="12" r="8.5" opacity=".28"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"/>',
+  wait: PHASE_RING + '<path d="M12 8v4.6M12 15.9v.01"/>', err: PHASE_RING + '<path d="m9.3 9.3 5.4 5.4M14.7 9.3l-5.4 5.4"/>', off: PHASE_RING, next: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3.7"/>' };
+const PHASE_SAY = { ok: 'done', live: 'working', wait: 'needs you', err: 'failed', off: 'stopped', next: 'next' };
+const phaseNode = (ph, t) => `<i class="pgn t-${t}" role="img" aria-label="${ph ? `Phase ${esc(ph.n)}, ${PHASE_SAY[t]}` : 'Plan'}" data-n="${ph ? esc(ph.n) : ''}">${ph ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PHASE_ICO[t]}</svg>` : ico('list')}</i>`;
 
 function planGroupHtml(g, kids, unseen) {
   const plan = g.planGroup, mem = kids[g.id], tone = planGroupTone(g, kids);
@@ -71,19 +79,21 @@ function planGroupHtml(g, kids, unseen) {
   const row = `<button class="row crow plan t-${tone}${holds ? ' sel' : ''}${unseen ? ' unseen' : ''}" type="button" data-toggle="${esc(g.id)}" aria-expanded="${open}" title="${esc(tip)}">
         <span class="lw"><i class="ring"></i>${p ? projLogo(p, 16) : '<span class="plogo s16 none" aria-hidden="true"></span>'}${tone === 'wait' ? '<i class="lb">!</i>' : ''}</span>
         <span class="ct">${esc(plan.title)}</span>
-        <span class="cm">${unseen ? '<i class="udot" title="Not opened since it finished"></i>' : ''}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(g.updatedAt)}</span>`}<span class="chev">${ico('chevron')}</span></span>
+        <span class="cm">${unseen ? newMark(tone) : ''}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(g.updatedAt)}</span>`}<span class="chev">${ico('chevron')}</span></span>
       </button>`;
-  const rows = mem.map((s) => {
-    const i = g.phase(s), ph = plan.phases[i], t = treeTone(s, kids);
+  const rows = mem.map((s, k) => {
+    const i = g.phase(s), ph = plan.phases[i], own = treeTone(s, kids), t = own === 'off' && ph?.status === 'done' ? 'ok' : own;
+    // an older session of the phase in the row above: no icon of its own, unless it is at work, waits for you or failed
+    const again = i >= 0 && k > 0 && g.phase(mem[k - 1]) === i && (own === 'ok' || own === 'off');
     return { i, h: sessionNodeHtml(s, kids, true, g.tops.has(s.id) && treeState(s, kids).unseen, {
-      title: ph ? ph.name : 'Plan written', tip: `${ph ? `Phase ${ph.n}: ${ph.name}` : `Wrote the plan: ${s.title}`}\n`,
-      node: `<i class="pgn t-${t}" aria-hidden="true">${ph ? ph.n : ico('list')}</i>` }) };
+      title: again ? 'Earlier session' : ph ? ph.name : 'Plan written', cls: again ? 'again' : '', tip: `${ph ? `Phase ${ph.n}: ${ph.name}` : `Wrote the plan: ${s.title}`}\n`,
+      node: again ? '' : phaseNode(ph, t) }) };
   });
   // the phase that comes next, when no session has it yet: shown, not a button (starting one costs a session; the plan sidebar does it)
   const nx = plan.phases.findIndex((ph, i) => ph.status === 'todo' && !rows.some((r) => r.i === i));
   if (nx >= 0) {
     const at = rows.findIndex((r) => r.i < nx), ph = plan.phases[nx];
-    rows.splice(at < 0 ? rows.length : at, 0, { i: nx, h: `<div class="row crow next" title="Phase ${ph.n}: ${esc(ph.name)}\nNot started. Start it from the plan in a session's sidebar."><i class="pgn" aria-hidden="true">${ph.n}</i><span class="ct">${esc(ph.name)}</span><span class="cm">next</span></div>` });
+    rows.splice(at < 0 ? rows.length : at, 0, { i: nx, h: `<div class="row crow next" title="Phase ${ph.n}: ${esc(ph.name)}\nNot started. Start it from the plan in a session's sidebar.">${phaseNode(ph, 'next')}<span class="ct">${esc(ph.name)}</span><span class="cm">next</span></div>` });
   }
   return `<div class="branch dense plan ${open ? 'open' : ''}" data-branch="${esc(g.id)}">
       <div class="node ${holds ? 'sel' : ''}">${row}</div>

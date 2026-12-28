@@ -2,7 +2,7 @@
 // The provider runs Google's Gemini models through the Antigravity CLI (agy). Its id stays 'gemini' in data and code;
 // people see "Antigravity". Which models there are comes from the account connected on this computer (server/gemini.js);
 // they show only while it is connected.
-const PROVIDERS = { claude: 'Claude', gemini: 'Gemini' };
+const PROVIDERS = { claude: 'Claude', gemini: 'Antigravity' };
 const providerOf = (m) => (/^gemini-/.test(String(m || '')) ? 'gemini' : 'claude');
 // The one renderer of a provider's mark, always beside its name.
 const PROVIDER_MARKS = {
@@ -60,12 +60,12 @@ function geminiOptions(value) {
     const pill = effort ? ` data-label="${esc(name)}" data-pill="${esc(effort)}"` : '';
     return `<option value="${esc(m.id)}" ${m.id === value ? 'selected' : ''} data-tier="gemini" data-meta="quota"${pill}>${esc(geminiLabel(m.id))}</option>`;
   }).join('');
-  return `<optgroup label="Gemini" data-prov="gemini">${rows || '<option value="__connect" disabled>Connect Antigravity in Settings first</option>'}</optgroup>`;
+  return `<optgroup label="Antigravity" data-prov="gemini">${rows || '<option value="__connect" disabled>Connect Antigravity in Settings first</option>'}</optgroup>`;
 }
 const modelKnown = (m) => (providerOf(m) === 'gemini' ? geminiModels() : S.meta.models).some((x) => x.id === m);
 
-// ---- Settings > Antigravity, and the same rows and warning in setup
-// The yes to the risk is kept here until Connect, because Settings is drawn again on every event.
+// ---- Settings > Antigravity, and the same rows in setup
+// Setup's yes to the risk is kept here until Connect, because its step is drawn again on every event.
 let geminiAccept = false;
 function geminiState(g) {
   if (g.connecting) return ['wait', 'Connecting'];
@@ -114,30 +114,24 @@ function geminiRiskBox() {
         </div>
       </div>`;
 }
-function geminiSection() {
-  const g = S.gemini;
-  if (!g) return ''; // a server from before Antigravity
-  const [tone, label] = geminiState(g);
-  const ready = g.installed && g.supported;
-  const account = geminiAccountRow(g) || `${geminiRiskBox()}
-      <div class="set-row">
+// Settings > Providers: what opens under the stage for Antigravity. The risk is asked when Connect is pressed (geminiConnectAsk).
+function geminiDetails() {
+  const g = S.gemini, [tone, label] = geminiState(g);
+  const account = geminiAccountRow(g) || `<div class="set-row">
         <div class="sr-l"><b>Google account</b><small>${GEMINI_SIGN_IN}</small></div>
-        <button type="button" class="btn primary sm" id="gm-connect" ${ready && geminiAccept ? '' : 'disabled'}>Connect Antigravity</button>
+        <button type="button" class="btn sm" id="gm-connect" ${g.installed && g.supported ? '' : 'disabled'}>Connect</button>
       </div>`;
-  return `<section class="set-sec" id="set-gemini">
-      <div class="dh"><span>${providerMark('gemini')}Antigravity</span><span class="dh-r"><span class="pill ${tone}">${tone !== 'off' ? '<span class="dot"></span>' : ''}${label}</span></span></div>
-      <p class="set-note">Run sessions on Google's Gemini models through Antigravity, next to Claude. Each person connects their own account on their own computer.</p>
-      <p class="set-note">Advanced and "Ask first" cover what agy asks Luma about. Its file reads, its timers and anything allowed in ~/.gemini/config run without asking.</p>
+  return `<div class="dh"><span>${providerMark('gemini')}Antigravity</span><span class="dh-r"><span class="pill ${tone}">${tone !== 'off' ? '<span class="dot"></span>' : ''}${label}</span></span></div>
       ${geminiCliRow(g, '<button type="button" class="btn sm" id="gm-check">Check again</button>')}
       ${account}
       ${g.error ? `<p class="set-note err" role="alert">${ico('alert')}${esc(g.error)}</p>` : ''}
-    </section>`;
+      <p class="set-note">Its file reads, its timers and anything allowed in ~/.gemini/config run without asking you.</p>`;
 }
 // root: where the rows were drawn. post(what, body) and accepted() are the caller's: Settings or setup.
 function wireGeminiRows(root, { post, accepted }) {
   const on = (id, fn) => { const el = $(`#gm-${id}`, root); if (el) el.onclick = fn; };
   on('check', (ev) => { busy(ev.currentTarget, true); post('check'); });
-  on('connect', () => post('connect', { accept: true }));
+  on('connect', geminiConnectAsk);
   on('refresh', () => post('connect', { accept: true })); // accepted when it was connected
   on('cancel', () => post('cancel'));
   on('disconnect', async () => {
@@ -148,20 +142,24 @@ function wireGeminiRows(root, { post, accepted }) {
   const box = $('#gm-accept', root);
   if (box) box.onchange = () => { geminiAccept = box.checked; accepted(); };
 }
-function wireGeminiSection() {
-  const root = $('#set-gemini');
-  if (!root) return;
-  wireGeminiRows(root, {
-    post: async (what, body) => {
-      try { S.gemini = await api('POST', `/api/gemini/${what}`, body || {}); } catch (e) { toast(e.message, true); }
-      if (S.view === 'settings') renderSettings();
-    },
-    accepted: () => { $('#gm-connect', root).disabled = !(geminiAccept && S.gemini.installed && S.gemini.supported); },
-  });
+async function geminiPost(what, body) {
+  try { S.gemini = await api('POST', `/api/gemini/${what}`, body || {}); } catch (e) { toast(e.message, true); }
+  if (S.view === 'settings') renderSettings();
+}
+// Connect, in Settings: the risk first, and Continue only with the box ticked.
+async function geminiConnectAsk() {
+  const line = (icon, text, cls = '') => `<span class="gm-li${cls}">${ico(icon)}<span>${text}</span></span>`;
+  const answer = modal({ title: 'Connect Antigravity', icon: 'alert',
+    body: `${line('user', 'Use your own Google account, never a shared one.')}${line('alert', `Google can suspend your Antigravity access if it sees misuse. The rest of your account is not affected. Read its ${geminiLink('https://antigravity.google/terms', 'terms')} and ${geminiLink('https://antigravity.google/docs/faq', 'FAQ')}.`, ' warn')}${line('lock', 'Luma never sees your password.')}
+      <label class="gm-yes"><input type="checkbox" id="gm-accept"> I understand Google may suspend my access</label>`,
+    actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'go', label: 'Continue to Google', kind: 'primary' }] });
+  const d = $$('dialog.modal').at(-1), go = $('[data-a="go"]', d), box = $('#gm-accept', d);
+  d.classList.add('gm-ask'); $('.m-ic', d).innerHTML = providerMark('gemini');
+  go.disabled = true; box.onchange = () => { go.disabled = !box.checked; }; box.focus();
+  if (await answer === 'go') geminiPost('connect', { accept: true });
 }
 function openGeminiSettings() {
-  showView('settings');
-  requestAnimationFrame(() => $('#set-gemini')?.scrollIntoView({ block: 'start' }));
+  setGo('providers', '#pv-gemini');
 }
 function geminiArrived(g) {
   S.gemini = g;

@@ -72,7 +72,7 @@ function smCounts(p) {
   return w.length ? `writes ${w.join(', ')}` : r.size ? `reads ${smPl(r.size, 'entity').replace(/ys$/, 'ies')}` : '';
 }
 
-// The list of maps is read once per project and kept (the Map tab's count, the Galeri's card: ui/projects.js pjgMapPages).
+// The list of maps is read once per project and kept (the Map tab's count, the project list: ui/projects.js pjgMapPages).
 async function smListFetch(pid) {
   if (SM_LIST_BUSY.has(pid)) return;
   SM_LIST_BUSY.add(pid);
@@ -82,21 +82,6 @@ async function smListFetch(pid) {
   if (S.view === 'projects') projectTree();
 }
 const smSetList = (pid, maps) => { SM_LIST[pid] = { at: Date.now(), maps }; if (S.view === 'projects') projectTree(); };
-// The newest good map in full, for the Overview's Map tile (ui/projects.js): undefined while the list or the map is read,
-// null when there is none (or it fails). Read once per map and scan.
-const SM_MINI = {};               // pid -> { key, map } the map read for the tile ('reading' while it is read)
-function smNewest(pid) {
-  const l = SM_LIST[pid];
-  if (!l) { smListFetch(pid); return undefined; }
-  const m = l.maps.find((x) => !x.error); if (!m) return null;
-  const key = `${m.id}@${m.scannedAt}`, had = SM_MINI[pid];
-  if (had?.key === key) return had.map === 'reading' ? undefined : had.map;
-  SM_MINI[pid] = { key, map: 'reading' };
-  projApi('GET', smUrl(pid, '/' + encodeURIComponent(m.id)))
-    .then((full) => { SM_MINI[pid] = { key, map: full }; }, () => { SM_MINI[pid] = { key, map: null }; })
-    .then(() => { if (S.view === 'projects') projectTree(); });
-  return undefined;
-}
 
 function mapPane(el, p) {
   el.innerHTML = `<div class="pj-in" data-pane="map"><div class="pj-hwrap"></div><div class="stmap"></div></div>`;
@@ -120,7 +105,7 @@ function mapPane(el, p) {
       sub = `${m.source ? `<span class="mono">${esc(m.source)}</span> · ` : ''}${m.sample ? '<span class="sm-sample">hand-made sample</span>' : `scanned ${esc(smWhen(m.scannedAt))}`} · ${smPl(real, 'page')} · ${m.entities.length} ${m.entities.length === 1 ? 'entity' : 'entities'}${found ? ` · <span class="sm-warn">${smPl(found, 'finding')}</span>` : ''}`;
     } else sub = st.maps && !good.length ? 'No map yet' : 'Website map';
     const pick = good.length > 1 ? `<select class="sm-pick" aria-label="Map">${good.map((x) => `<option value="${esc(x.id)}"${x.id === st.mapId ? ' selected' : ''}>${esc(x.site)}</option>`).join('')}</select>` : '';
-    const act = m ? `<div class="btnrow head-act">${pick}<button class="btn quiet" type="button" data-export title="Save this map as one HTML file that opens in any browser">${ico('download')}Export HTML</button><button class="btn quiet" type="button" data-remove title="Remove this map from the project">${ico('trash')}Remove map</button></div>` : '';
+    const act = m ? `<div class="btnrow head-act">${pick}<button class="btn quiet" type="button" data-export title="Save this map as one HTML file that opens in any browser">${ico('download')}Export HTML</button><button class="btn quiet del" type="button" data-remove title="Remove this map from the project">${ico('trash')}Remove map</button></div>` : '';
     pjSet($('.pj-hwrap', root), pjHeadHtml(projLogo(pj, 40), pj.name, 'map', sub, act));
   };
 

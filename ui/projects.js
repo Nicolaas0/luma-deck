@@ -1,6 +1,6 @@
 /* Projects (design/projects-2026-11-20/spec.md section 6, v2 in design/projects-2026-11-20/v2/spec.md sections 2 to 4; revamp in
-   plans/projects-revamp.md): the Projects view, a Galeri of every project at #projects and, inside one, a rail of project
-   logos, a hero, a row of tabs (Overview, Sessions, Files, Plans, Dev, Map, Knowledge, Settings) and the tab's pane; the logo tile every place shows a project with, and the small helpers
+   plans/projects-revamp.md): the Projects view, a table of every project at #projects and, inside one, a rail of project
+   logos, a bar with the name and the tabs (Overview, Sessions, Files, Plans, Dev, Map, Knowledge, Settings) and the tab's pane; the logo tile every place shows a project with, and the small helpers
    the home composer, the Sessions list and the @ menu share. A project is a name, a colour, a logo, a working folder, one
    paragraph about it and its important files in one level of folders; every top-level session belongs to one
    (server/projects.js). Loaded before the ui/js/ files; it uses their helpers (S, PREF, $, $$, esc, ico, api, toast, busy,
@@ -228,7 +228,7 @@ function projectsArrived(list) {
 }
 const projPut = (out) => { const { found, moved, ...p } = out; upsert(S.projects, p); projectsArrived(); };
 
-// ---- the Projects view: the Galeri, or one project as rail + hero + tabs + pane (plans/projects-revamp.md) ------------------
+// ---- the Projects view: the list, or one project as rail + bar + pane (plans/projects-revamp.md) ------------------
 const PROJ_OFF = { t: 'Restart Luma once to turn on Projects', p: 'The server running now is from before Projects. Quit from the tray icon and open Luma again.' };
 // The node under the tabs: 'root' (Overview) | 'sessions' | 'files' | 'folder:<name>' | 'plans' | 'dev' | 'map' | 'knowledge' |
 // 'about' (the Settings tab). Hash: #projects/<id>/<tab>; Settings writes /settings, the old /about still opens it.
@@ -275,7 +275,7 @@ function pjWire() {
   if ('pjFolded' in PREF || 'projOpen' in PREF) { delete PREF.pjFolded; delete PREF.projOpen; savePref(); }
 }
 function renderProjects(listOnly) {
-  // no project picked (#projects), or one that is gone: the Galeri
+  // no project picked (#projects), or one that is gone: the list
   if (!S.projectsOff && S.sel.project !== 'new' && !projById(S.sel.project)) { S.sel.project = null; S.sel.pnode = 'root'; }
   if (S.sel.project === 'new') S.sel.pnode = 'about'; // a new project shows only Settings until it is created
   pjWire();
@@ -289,19 +289,21 @@ function renderProjects(listOnly) {
   projectPane(listOnly);
 }
 
-// ---- the Galeri: every project as a card, the entry of the view (plans/projects-revamp.md phase 1, design/projects-revamp-
-// 2026-12-21/galeri-a.png, background "a Polos": neutral surfaces, the project's colour only in its logo and its bars) ----------
-// #projects with no id. A card: logo, name, folder, status, sessions started over 14 days, four module numbers (files, map
-// pages, plans, spent; a dash when there are none), the last session with its aura. Map and Plans are read per project in
-// the background: the cards show at once and those two numbers follow. Sort is kept per browser (PREF.pjSort).
-const PJG_SORTS = [['recent', 'Recent'], ['az', 'A–Z'], ['spend', 'Spend']];
+// ---- the project list: one table, the entry of the view (#projects with no id; design/projects-compact-2026-12-27/luar-3-
+// tabel.png). A row: logo and name, the last session, sessions started over 14 days, how many sessions, files, plans and map
+// pages, spent, last active. A number that is 0 leaves its cell blank, and a column no project has anything for is not shown.
+// Map and Plans are read per project in the background: the rows show at once and those two follow. A column's title sorts
+// by it, once more turns the order round; kept per browser (PREF.pjSort, PREF.pjSortRev).
+const PJG_COLS = [ // key, title, class, value for the sort (big first; the name: A first)
+  ['az', 'Project', 'c-name'], ['last', 'Last session', 'c-last'], ['days', '14 days', 'c-days'], ['sessions', 'Sessions', 'c-sessions r'], ['files', 'Files', 'c-files r'],
+  ['plans', 'Plans', 'c-plans r'], ['pages', 'Pages', 'c-pages r'], ['spend', 'Spent', 'c-spend r'], ['recent', 'Active', 'c-recent r'],
+];
+const PJG_FIXED = ['last', 'days']; // columns that do not sort
 const PJG_PLANS = new Map();       // pid -> 'reading' | 'done': the plans read asked for from here
 let pjgQ = '';                     // the search, this page only
-let pjgFocus = '';                 // pid of the card with tabindex 0
+let pjgFocus = '';                 // pid of the row with tabindex 0
 const pjGalleryOn = () => S.view === 'projects' && !S.projectsOff && !S.sel.project;
 const pjMoney = (n) => (n >= 10 ? '$' + Math.round(n).toLocaleString('en-US') : money(n));
-// C:\Users\me\code\x -> ~/code/x, as the mock writes a folder
-const pjPath = (cwd) => String(cwd || '').replace(/[\\/]+$/, '').replace(/^[a-zA-Z]:[\\/]Users[\\/][^\\/]+/i, '~').replace(/\\/g, '/');
 async function pjOpenGallery() {
   if (S.view === 'projects' && !S.sel.project) return;
   if (!(await leaveEditor('project'))) return;
@@ -310,7 +312,7 @@ async function pjOpenGallery() {
   S.sel.project = null; S.sel.pnode = 'root';
   if (S.view !== 'projects') { showView('projects'); return; }
   renderProjects();
-  $('#project-gallery .pjg-card[tabindex="0"]')?.focus();
+  $('#project-gallery .pjg-row[tabindex="0"]')?.focus();
 }
 // One pass over the sessions: per project its top-level sessions, how many work now, spent (sub-sessions included), last activity.
 function pjgData() {
@@ -335,7 +337,7 @@ function pjgMapPages(pid) {
 function pjgPlans(pid) {
   const list = plansCached('project', pid);
   if (!list) {
-    // a project with no folder (or an old server) answers nothing: a dash once the read is back (the Galeri's card, the Plans tab)
+    // a project with no folder (or an old server) answers nothing: 0 once the read is back
     if (!PJG_PLANS.has(pid)) { PJG_PLANS.set(pid, 'reading'); plansLoad('project', pid).then(() => { PJG_PLANS.set(pid, 'done'); if (S.view === 'projects') projectTree(); }); }
     return PJG_PLANS.get(pid) === 'done' ? 0 : undefined;
   }
@@ -347,108 +349,103 @@ function pjgSpark(p, days) {
   const label = `Sessions started per day, ${pjDay(days[0].t)} to today: ${days.map((x) => x.n).join(', ')}`;
   return `<div class="pjg-sp" role="img" aria-label="${esc(label)}" title="${esc(`${total} started in 14 days`)}">${days.map((x, i) => `<i${i === days.length - 1 ? ' class="t"' : ''}${x.n ? ` style="--h:${Math.max(8, Math.round((x.n / max) * 100))}%"` : ''}></i>`).join('')}</div>`;
 }
-function pjgCard(p, d, focus) {
-  const files = projFiles(p).length, pages = pjgMapPages(p.id), pl = pjgPlans(p.id);
-  const badge = d.live
-    ? `<span class="pjg-badge live"><span class="dot"></span>${d.live} working</span>`
-    : `<span class="pjg-badge"><span class="dot"></span>${d.last ? `Idle · ${esc(ago(d.last).replace(/ ago$/, ''))}` : 'No sessions yet'}</span>`;
-  // value, label, icon, title; 0 or nothing yet shows a dash, a number still being read shows a quiet dash
-  const mod = (v, label, icon, title = '') => { const wait = v === undefined, none = !wait && !v; return `<div class="${wait ? 'wait' : none ? 'no' : ''}"${title ? ` title="${esc(title)}"` : ''}><b>${wait || none ? '–' : esc(String(v))}</b><span>${ico(icon)}${label}</span></div>`; };
-  const plansN = pl === undefined ? undefined : typeof pl === 'number' ? pl : pl.n;
-  const s = d.recent;
-  const last = s
-    ? `${avatar(whoName(s) || '?', whoColor(s), 'sm', whoIcon(s))}<span class="t" title="${esc(s.title || 'Untitled')}">${esc(s.title || 'Untitled')}</span><span class="w">${esc(ago(pjdLast(s) || Date.now()))}</span>`
-    : '<span class="t none">No sessions yet</span>';
-  const said = [p.name, d.live ? `${d.live} working` : d.last ? `idle, last active ${ago(d.last)}` : 'no sessions yet', projSessions(d.roots.length)].join(', ');
-  return `<div class="pjg-card${d.live ? ' live' : ''}" role="listitem" tabindex="${focus ? 0 : -1}" data-pid="${esc(p.id)}" style="--pc:${esc(p.color || 'var(--text-off)')}" aria-label="${esc(said)}" title="Open ${esc(p.name)}">
-    <div class="pjg-top">${badge}<div class="pjg-id">${projLogo(p, 60)}<div class="pjg-nm"><b>${esc(p.name)}</b><span${p.cwd ? ` title="${esc(p.cwd)}"` : ''}>${p.cwd ? esc(pjPath(p.cwd)) : 'No working folder'}</span></div></div></div>
-    <div class="pjg-body">
-      <div class="pjg-sprow">${pjgSpark(p, pjdDays(d.roots))}<div class="pjg-tot"><b>${d.roots.length}</b><span>session${d.roots.length === 1 ? '' : 's'}</span></div></div>
-      <div class="pjg-mods">${mod(files, 'files', 'file')}${mod(pages, 'pages', 'map', pages ? 'Pages in the newest map' : '')}${mod(plansN, plansN === 1 ? 'plan' : 'plans', 'listcheck', pl && pl.n ? `${pl.open} not finished` : '')}${mod(d.spent > 0 ? pjMoney(d.spent) : 0, 'spent', 'coin', d.spent > 0 ? `${money(d.spent)} spent, sub-sessions included` : '')}</div>
-      <div class="pjg-last">${last}</div>
-    </div>
-  </div>`;
+// What a row shows and sorts by; pages and plans are undefined while they are read.
+function pjgRow(p, d) {
+  const pl = pjgPlans(p.id);
+  return { p, d, az: p.name, sessions: d.roots.length, files: projFiles(p).length, pages: pjgMapPages(p.id), plans: pl && typeof pl === 'object' ? pl.n : pl, open: pl?.open || 0, spend: d.spent, recent: d.last || 0 };
+}
+function pjgCell(x, k) {
+  const { p, d } = x, s = d.recent;
+  if (k === 'az') return `<span class="pjg-n">${projLogo(p, 24)}<b>${esc(p.name)}</b></span>`;
+  if (k === 'last') return s ? `<span title="${esc(s.title || 'Untitled')}">${esc(s.title || 'Untitled')}</span>` : '';
+  if (k === 'days') return x.sessions ? pjgSpark(p, pjdDays(d.roots)) : '';
+  if (k === 'spend') return d.spent > 0 ? `<span title="${esc(`${money(d.spent)}, sub-sessions included`)}">${pjMoney(d.spent)}</span>` : '';
+  if (k === 'recent') return d.live ? `<span class="pjg-live"><i aria-hidden="true"></i>${d.live} working</span>` : d.last ? esc(ago(d.last).replace(/ ago$/, '')) : 'New';
+  return x[k] ? `<span${k === 'plans' ? ` title="${x.open} not finished"` : k === 'pages' ? ' title="Pages in the newest map"' : ''}>${x[k]}</span>` : '';
 }
 function projectGallery() {
   const box = $('#project-gallery'); if (!box) return;
   if (!box._wired) pjgWire(box);
-  const data = pjgData(), all = S.projects || [];
-  // the head's sentence
-  const liveIn = all.filter((p) => data.get(p.id).live), liveN = liveIn.reduce((a, p) => a + data.get(p.id).live, 0);
-  const spent = [...data.values()].reduce((a, d) => a + d.spent, 0);
-  pjSet($('.pjg-sum', box), [
-    `<span>${pjCount(all.length, 'project')}</span>`,
-    liveN ? `<span class="on"><span class="dot"></span>${projSessions(liveN)} working in ${liveIn.length === 1 ? esc(liveIn[0].name) : pjCount(liveIn.length, 'project')}</span>` : '<span>Nothing running</span>',
-    spent > 0 ? `<span>${pjMoney(spent)} spent in all</span>` : '',
-  ].filter(Boolean).join('<span class="sep" aria-hidden="true">·</span>'));
-  // the cards: filtered, sorted
-  const sort = PJG_SORTS.some(([k]) => k === PREF.pjSort) ? PREF.pjSort : 'recent';
-  $$('.pjg-sort button', box).forEach((b) => { b.classList.toggle('on', b.dataset.s === sort); b.setAttribute('aria-pressed', String(b.dataset.s === sort)); });
-  segThumb($('.pjg-sort', box));
+  const data = pjgData(), all = S.projects || [], rows = all.map((p) => pjgRow(p, data.get(p.id)));
+  pjSet($('.pjg-sum', box), all.length ? String(all.length) : '');
+  // only the columns that say something for at least one project
+  const cols = PJG_COLS.filter(([k]) => ['az', 'recent'].includes(k) || (k === 'last' || k === 'days' ? rows.some((x) => x.sessions) : rows.some((x) => x[k])));
+  const sort = PJG_COLS.some(([k]) => k === PREF.pjSort && !PJG_FIXED.includes(k)) ? PREF.pjSort : 'recent', rev = PREF.pjSortRev ? -1 : 1;
   const q = pjgQ.trim().toLowerCase();
-  let list = all.filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.cwd || '').toLowerCase().includes(q));
-  list = sort === 'az' ? list.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
-    : sort === 'spend' ? list.sort((a, b) => data.get(b.id).spent - data.get(a.id).spent || a.name.localeCompare(b.name))
-    : list.sort((a, b) => data.get(b.id).last - data.get(a.id).last || (b.createdAt || 0) - (a.createdAt || 0));
-  if (!list.some((p) => p.id === pjgFocus)) pjgFocus = list[0]?.id || '';
-  const grid = $('.pjg-grid', box);
+  const list = rows.filter(({ p }) => !q || p.name.toLowerCase().includes(q) || String(p.cwd || '').toLowerCase().includes(q))
+    .sort((a, b) => rev * (sort === 'az' ? a.az.localeCompare(b.az, 'en', { sensitivity: 'base' }) : (b[sort] || 0) - (a[sort] || 0)) || b.recent - a.recent || (b.p.createdAt || 0) - (a.p.createdAt || 0));
+  if (!list.some((x) => x.p.id === pjgFocus)) pjgFocus = list[0]?.p.id || '';
+  const grid = $('.pjg-grid', box), up = sort === 'az' ? rev > 0 : rev < 0; // the arrow points the way the values go
+  const head = cols.map(([k, label, cls]) => {
+    if (PJG_FIXED.includes(k)) return `<th scope="col" class="${cls}">${label}</th>`;
+    const on = k === sort;
+    return `<th scope="col" class="${cls}${on ? ' on' : ''}" aria-sort="${on ? (up ? 'ascending' : 'descending') : 'none'}"><button type="button" data-s="${k}">${label}${on ? ico(up ? 'up' : 'down') : ''}</button></th>`;
+  }).join('');
+  const row = (x) => {
+    const said = [x.p.name, x.d.live ? `${x.d.live} working` : x.recent ? `last active ${ago(x.recent)}` : 'no sessions yet', projSessions(x.sessions)].join(', ');
+    return `<tr class="pjg-row" tabindex="${x.p.id === pjgFocus ? 0 : -1}" data-pid="${esc(x.p.id)}" aria-label="${esc(said)}" title="${esc(x.p.cwd || 'No working folder')}">${cols.map(([k, , cls]) => `<td class="${cls}">${pjgCell(x, k)}</td>`).join('')}</tr>`;
+  };
   const html = !all.length
     ? `<div class="empty pjg-empty">${ico('briefcase')}<div class="t-title">No projects yet</div><p>A project is a name, a working folder and the files every session in it should know.</p><button class="btn sm" type="button" data-new-project>${ico('plus')}New project</button></div>`
     : !list.length ? `<div class="empty pjg-empty">${ico('search')}<div class="t-title">No project matches “${esc(pjgQ.trim())}”</div></div>`
-    : list.map((p) => pjgCard(p, data.get(p.id), p.id === pjgFocus)).join('');
+    : `<table class="pjg-t" role="grid" aria-label="Projects"><thead><tr>${head}</tr></thead><tbody>${list.map(row).join('')}</tbody></table>`;
   if (grid._h === html) return;
-  const had = grid.contains(document.activeElement) ? document.activeElement.closest('.pjg-card')?.dataset.pid : null;
+  const a = grid.contains(document.activeElement) ? document.activeElement : null, had = a?.closest('.pjg-row')?.dataset.pid, hadS = a?.dataset.s;
   grid.innerHTML = html; grid._h = html;
-  if (had) $(`.pjg-card[data-pid="${CSS.escape(had)}"]`, grid)?.focus();
+  if (had) $(`.pjg-row[data-pid="${CSS.escape(had)}"]`, grid)?.focus();
+  else if (hadS) $(`[data-s="${hadS}"]`, grid)?.focus();
 }
 function pjgWire(box) {
   box._wired = true;
   box.innerHTML = `<div class="pjg-in">
     <div class="pjg-head">
-      <div class="pjg-ht"><h1>Projects</h1><p class="pjg-sum"></p></div>
-      <label class="mx-search pjg-q">${ico('search')}<input type="search" placeholder="Find a project" aria-label="Find a project by name or folder" autocomplete="off" spellcheck="false"></label>
-      <div class="seg pjg-sort" role="group" aria-label="Sort projects"><span class="thumb"></span>${PJG_SORTS.map(([k, l]) => `<button type="button" data-s="${k}">${l}</button>`).join('')}</div>
+      <h1>Projects</h1><span class="pjg-sum"></span>
+      <label class="mx-search pjg-q">${ico('search')}<input type="search" placeholder="Find" aria-label="Find a project by name or folder" autocomplete="off" spellcheck="false"></label>
       <button class="btn primary" type="button" data-new-project>${ico('plus')}New project</button>
     </div>
-    <div class="pjg-grid" role="list" aria-label="Projects"></div>
+    <div class="pjg-grid"></div>
   </div>`;
   const q = $('.pjg-q input', box), grid = $('.pjg-grid', box);
   q.value = pjgQ;
   q.addEventListener('input', () => { pjgQ = q.value; projectGallery(); });
   q.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && q.value) { e.preventDefault(); e.stopPropagation(); q.value = pjgQ = ''; projectGallery(); }
-    else if (e.key === 'ArrowDown' || e.key === 'Enter') { const c = $('.pjg-card[tabindex="0"]', grid); if (c) { e.preventDefault(); c.focus(); } }
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { const c = $('.pjg-row[tabindex="0"]', grid); if (c) { e.preventDefault(); c.focus(); } }
   });
   box.addEventListener('click', (e) => {
     if (e.target.closest('[data-new-project]')) { pjNewProject(); return; }
-    const b = e.target.closest('.pjg-sort button');
-    if (b) { if (b.dataset.s === 'recent') delete PREF.pjSort; else PREF.pjSort = b.dataset.s; savePref(); projectGallery(); return; }
-    const c = e.target.closest('.pjg-card'); if (c) pjSelect(c.dataset.pid, 'root');
+    const b = e.target.closest('[data-s]');
+    if (b) {
+      const k = b.dataset.s, same = k === (PREF.pjSort || 'recent');
+      if (same && !PREF.pjSortRev) PREF.pjSortRev = true; else delete PREF.pjSortRev;
+      if (k === 'recent') delete PREF.pjSort; else PREF.pjSort = k;
+      savePref(); projectGallery(); return;
+    }
+    const c = e.target.closest('.pjg-row'); if (c) pjSelect(c.dataset.pid, 'root');
   });
-  // the arrows move by card: ← → one, ↑ ↓ one row (as many cards as the grid has columns), Home End; Enter or Space opens
+  // ↑ ↓ one row, Home End; Enter or Space opens
   grid.addEventListener('keydown', (e) => {
-    const c = e.target.closest?.('.pjg-card'); if (!c || e.target !== c) return;
-    const cs = $$('.pjg-card', grid), i = cs.indexOf(c), k = e.key;
+    const c = e.target.closest?.('.pjg-row'); if (!c || e.target !== c) return;
+    const cs = $$('.pjg-row', grid), i = cs.indexOf(c), k = e.key;
     if (k === 'Enter' || k === ' ') { e.preventDefault(); pjSelect(c.dataset.pid, 'root', { focus: 'tab' }); return; }
-    const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
-    const to = k === 'ArrowRight' ? i + 1 : k === 'ArrowLeft' ? i - 1 : k === 'ArrowDown' ? i + cols : k === 'ArrowUp' ? i - cols : k === 'Home' ? 0 : k === 'End' ? cs.length - 1 : null;
+    const to = k === 'ArrowDown' ? i + 1 : k === 'ArrowUp' ? i - 1 : k === 'Home' ? 0 : k === 'End' ? cs.length - 1 : null;
     if (to == null) return;
     e.preventDefault();
     const t = cs[to]; if (!t || t === c) return; // the edge: stays put
     cs.forEach((x) => { x.tabIndex = x === t ? 0 : -1; });
     pjgFocus = t.dataset.pid; t.focus(); t.scrollIntoView({ block: 'nearest' });
   });
-  grid.addEventListener('focusin', (e) => { const c = e.target.closest?.('.pjg-card'); if (c) pjgFocus = c.dataset.pid; });
+  grid.addEventListener('focusin', (e) => { const c = e.target.closest?.('.pjg-row'); if (c) pjgFocus = c.dataset.pid; });
 }
 
-// ---- inside a project: the rail (left), the hero and the tabs (top) (plans/projects-revamp.md phase 2, design/projects-
-// revamp-2026-12-21/bento-a.png "a Polos": nothing coloured behind the hero, the project's colour only in its logo) -----------
-// Rail: All projects (back to the Galeri), every project's logo in the server's order (a rail that stays put, not sorted by
+// ---- inside a project: the rail (left), one bar with the name, the tabs and the actions (top) (design/projects-compact-
+// 2026-12-27/dalam-2-dua-lajur.png) ------------------------------------------------------------------------------------------
+// Rail: All projects (back to the list), every project's logo in the server's order (a rail that stays put, not sorted by
 // activity) with a blue dot while a session works in it and a bar left of the open one, then + New project. ↑ ↓ Home End move,
-// Enter opens. Hero: the 72 px logo, the name, About on two lines at most, chips (folder, git branch, knowledge mod, lead),
-// ⋯ and Start a session. Tabs: Overview to Settings, a tablist; ← → Home End move, Enter or Space opens (manual activation:
-// a pane like the Map is heavy to build on every arrow). projectTree() keeps its name: plans.js, sitemap.js and dev.js call
-// it when a count arrives.
+// Enter opens. Bar: the logo, the name (About in its tooltip), the tabs, ⋯ and Start a session. A tab with nothing in it is
+// not shown: it waits in the ⋯ menu with Settings, and shows while it is open. Tabs are a tablist; ← → Home End move, Enter or
+// Space opens (manual activation: a pane like the Map is heavy to build on every arrow). projectTree() keeps its name:
+// plans.js, sitemap.js and dev.js call it when a count arrives.
 const PJ_TABS = [['root', 'Overview'], ['sessions', 'Sessions'], ['files', 'Files'], ['plans', 'Plans'], ['dev', 'Dev'], ['map', 'Map'], ['knowledge', 'Knowledge'], ['about', 'Settings']];
 const pjTabOf = (node) => (String(node || 'root').startsWith('folder:') ? 'files' : String(node || 'root'));
 let pjRailFocus = '';   // data-k of the rail button with tabindex 0
@@ -456,7 +453,7 @@ let pjTabFocus = '';    // the tab with tabindex 0: the open one, or where the a
 function projectTree() {
   if (pjGalleryOn()) { projectGallery(); return; }
   pjRail(); pjTop();
-  $('#project-detail')?._pj?.countsArrived?.(); // the Overview's Map, Plan and Dev tiles
+  $('#project-detail')?._pj?.countsArrived?.(); // the Overview's Plan, Branch and Map rows
 }
 // innerHTML only when the html changed; the [data-k] button that had the keyboard gets it back.
 function pjPaintKeep(box, html) {
@@ -502,58 +499,31 @@ function wireRail(rail) {
   });
 }
 // The aura with the most top-level sessions here ("Lead" on the hero); none while nobody has worked in it.
-function pjLead(p) {
-  const n = new Map();
-  for (const s of S.sessions) {
-    if (s.projectId !== p.id || s.parentId || !whoName(s)) continue;
-    const x = n.get(whoName(s)) || { s, n: 0 }; x.n++; n.set(whoName(s), x);
-  }
-  let best = null;
-  for (const x of n.values()) if (!best || x.n > best.n) best = x;
-  return best;
-}
 const pjBase = (cwd) => String(cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd;
-function pjHeroHtml(p) {
-  if (!p) return `<span class="pjh-logo">${projLogoFrom({ ini: 'NP', color: 'var(--text-off)' }, 72)}</span><div class="pjh-b"><h1 class="pjh-n">New project</h1><p class="pjh-ab none">A name and a working folder first; Create makes it.</p></div>`;
-  const about = String(p.about || '').trim(), chips = [];
-  const chip = (k, mark, text, title, tail = '') => `<button type="button" class="pjh-chip" data-k="${k}" title="${esc(title)}">${mark}<span class="t">${text}</span>${tail}</button>`;
-  chips.push(p.cwd ? chip('go-folder', ico('folder'), esc(pjBase(p.cwd)), `${p.cwd} · open it in Explorer`) : chip('go-about', ico('folder'), 'No working folder', 'Pick one in Settings'));
-  const g = p.cwd ? devGit(p) : null, on = devOn(p.id); // ui/js/dev.js
-  if (g?.repo && !g.error) chips.push(chip('go-dev', ico('branch'), `<span class="mono">${esc(g.detached ? 'detached' : g.branch)}</span>${g.total ? `<span class="m">${g.total} changed</span>` : ''}`, `Git, read only${on ? '; the dev server runs' : ''} · open Dev`, on ? '<span class="dv-on" aria-hidden="true"></span>' : ''));
-  const mods = (S.mods || []).filter((m) => m.projectId === p.id);
-  if (mods.length) chips.push(chip('go-knowledge', ico('book'), `Knowledge mod: ${esc(mods[0].name)}${mods.length > 1 ? `<span class="m">+${mods.length - 1}</span>` : ''}`, `Mods tied to ${p.name}: ${mods.map((m) => m.name).join(', ')}`));
-  const lead = pjLead(p);
-  if (lead) chips.push(chip('go-sessions', avatar(whoName(lead.s), whoColor(lead.s), 'sm', whoIcon(lead.s)), `Lead: ${esc(whoName(lead.s))}`, `Most sessions in ${p.name}: ${lead.n} · open Sessions`));
-  return `<span class="pjh-logo">${projLogo(p, 72)}</span>
-    <div class="pjh-b"><h1 class="pjh-n" title="${esc(about || p.name)}">${esc(p.name)}</h1>
-      ${about ? `<p class="pjh-ab" title="${esc(about)}">${esc(about)}</p>` : '<p class="pjh-ab none">No About yet. <button type="button" class="pjh-lk" data-k="go-about">Write one in Settings</button></p>'}
-      <div class="pjh-chips">${chips.join('')}</div></div>
-    <div class="pjh-act"><button class="btn icon" type="button" data-k="menu" title="More" aria-label="More for ${esc(p.name)}" aria-haspopup="menu">${ico('dots')}</button><button class="btn primary" type="button" data-k="start">${ico('play')}Start a session</button></div>`;
+// The tabs of a project, in order, with their number and whether they show: one with nothing in it does not, unless it is open.
+function pjTabList(p, sel) {
+  const pl = pjgPlans(p.id), pages = pjgMapPages(p.id), md = pjMods(p), plans = pl && typeof pl === 'object' ? pl : { n: 0, open: 0 };
+  // mods for every project count only next to one of its own: alone they say nothing about this project
+  const cnt = { sessions: projStats(p).roots, files: projFiles(p).length, plans: plans.n, map: pages || 0, knowledge: md.mine.length ? md.mine.length + md.all.length : 0 };
+  const title = { plans: `${pjCount(plans.n, 'plan')}, ${plans.open} not finished`, map: 'Pages in the newest map' };
+  return PJ_TABS.map(([k, label]) => ({ k, label, n: cnt[k] || 0, title: cnt[k] ? title[k] || '' : '', on: k === sel || k === 'root' || (k === 'dev' ? !!p.cwd : cnt[k] > 0) }));
 }
-// The hero shrinks to one line on every tab but Overview (the Map, Files and the rest need the height), and on Overview too
-// in a short window (a small laptop), so the pane keeps most of the screen.
-const PJ_SHORT = matchMedia('(max-height: 820px)');
-PJ_SHORT.addEventListener('change', () => { if (!pjGalleryOn()) pjTop(); });
 function pjTop() {
   const top = $('#project-top'); if (!top) return;
   const p = projById(S.sel.project), isNew = S.sel.project === 'new', panel = $('#project-detail');
   if (S.projectsOff || (!p && !isNew)) { top.hidden = true; panel?.removeAttribute('role'); return; }
   top.hidden = false;
-  if (!top._built) { top.innerHTML = '<div class="pjh"></div><div class="pj-tabs" role="tablist"></div>'; top._built = true; }
-  pjPaintKeep($('.pjh', top), pjHeroHtml(p));
+  if (!top._built) { top.innerHTML = '<div class="pjh"></div><div class="pj-tabs" role="tablist"></div><div class="pjh-act"></div>'; top._built = true; }
+  const about = String(p?.about || '').trim();
+  pjPaintKeep($('.pjh', top), p ? `${projLogo(p, 24)}<h1 class="pjh-n" title="${esc(about || p.name)}">${esc(p.name)}</h1>` : `${projLogoFrom({ ini: 'NP', color: 'var(--text-off)' }, 24)}<h1 class="pjh-n">New project</h1>`);
+  pjPaintKeep($('.pjh-act', top), p ? `<button class="btn icon quiet" type="button" data-k="menu" title="More" aria-label="More for ${esc(p.name)}" aria-haspopup="menu">${ico('dots')}</button><button class="btn primary" type="button" data-k="start">${ico('play')}Start a session</button>` : '');
   const tabs = $('.pj-tabs', top), sel = pjTabOf(S.sel.pnode);
-  top.classList.toggle('slim', !!p && (sel !== 'root' || PJ_SHORT.matches)); // the hero as one line: CSS 29c "slim"
   tabs.hidden = !p;
   if (!p) { pjPaintKeep(tabs, ''); panel?.removeAttribute('role'); return; }
-  if (!tabs.contains(document.activeElement) || !PJ_TABS.some(([k]) => k === pjTabFocus)) pjTabFocus = sel;
-  const pl = pjgPlans(p.id), pages = pjgMapPages(p.id), md = pjMods(p), mods = md.mine.length + md.all.length;
-  const cnt = { sessions: projStats(p).roots, files: projFiles(p).length, plans: pl && typeof pl === 'object' ? pl.n : pl, map: pages, knowledge: mods };
-  const title = { plans: pl && typeof pl === 'object' && pl.n ? `${pjCount(pl.n, 'plan')}, ${pl.open} not finished` : '', map: pages ? 'Pages in the newest map' : '' };
+  const list = pjTabList(p, sel).filter((t) => t.on);
+  if (!tabs.contains(document.activeElement) || !list.some((t) => t.k === pjTabFocus)) pjTabFocus = sel;
   tabs.setAttribute('aria-label', p.name);
-  pjPaintKeep(tabs, PJ_TABS.map(([k, label]) => {
-    const c = cnt[k], dev = k === 'dev' && devOn(p.id);
-    return `<button type="button" role="tab" class="pj-tab" id="pj-tab-${k}" data-k="${k}" aria-selected="${k === sel}" aria-controls="project-detail" tabindex="${k === pjTabFocus ? 0 : -1}"${title[k] ? ` title="${esc(title[k])}"` : ''}>${label}${c ? `<em>${esc(String(c))}</em>` : ''}${dev ? '<span class="dv-on" title="Dev server running"></span>' : ''}</button>`;
-  }).join(''));
+  pjPaintKeep(tabs, list.map(({ k, label, n, title }) => `<button type="button" role="tab" class="pj-tab" id="pj-tab-${k}" data-k="${k}" aria-selected="${k === sel}" aria-controls="project-detail" tabindex="${k === pjTabFocus ? 0 : -1}"${title ? ` title="${esc(title)}"` : ''}>${label}${n ? `<em>${n}</em>` : ''}${k === 'dev' && devOn(p.id) ? '<span class="dv-on" title="Dev server running"></span>' : ''}</button>`).join(''));
   if (panel) { panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', `pj-tab-${sel}`); }
 }
 function wireTop(top) {
@@ -563,8 +533,6 @@ function wireTop(top) {
     if (b.classList.contains('pj-tab')) { pjTabFocus = k; pjSelect(p.id, k, { focus: 'tab' }); return; }
     if (k === 'start') startFromEditor('project', () => newSession({ projectId: p.id }));
     else if (k === 'menu') pjHeroMenu(p, b);
-    else if (k === 'go-folder') xpOpen(p.cwd);
-    else if (k.startsWith('go-')) pjSelect(p.id, k.slice(3));
   });
   top.addEventListener('keydown', (e) => {
     const t = e.target.closest?.('.pj-tab'); if (!t) return;
@@ -575,10 +543,13 @@ function wireTop(top) {
     pjTabFocus = to.dataset.k; ts.forEach((x) => { x.tabIndex = x === to ? 0 : -1; }); to.focus();
   });
 }
-// The hero's ⋯: the folder (open, VS Code, copy), Settings, Delete.
+// The bar's ⋯: the tabs that are not shown because they are empty, the folder (open, VS Code, copy), Settings, Delete.
+const PJ_TAB_ICONS = { sessions: 'clock', files: 'file', plans: 'listcheck', dev: 'terminal', map: 'map', knowledge: 'book' };
 function pjHeroMenu(p, btn) {
   const r = btn.getBoundingClientRect();
+  const more = pjTabList(p, pjTabOf(S.sel.pnode)).filter((t) => !t.on && t.k !== 'about');
   ctxMenu(r.right - 230, r.bottom + 4, [
+    ...(more.length ? [...more.map((t) => ({ icon: PJ_TAB_ICONS[t.k], label: t.label, run: () => pjSelect(p.id, t.k, { focus: 'tab' }) })), '-'] : []),
     ...(p.cwd ? [{ icon: 'folderopen', label: 'Open the folder', run: () => xpOpen(p.cwd) }, { icon: 'code', label: 'Open in VS Code', run: () => xpOpenCode(p.cwd) }, { icon: 'clipboard', label: 'Copy the folder path', run: () => xpCopy(p.cwd) }, '-'] : []),
     { icon: 'sliders', label: 'Settings', run: () => pjSelect(p.id, 'about') },
     { icon: 'trash', label: S.projects.length <= 1 ? 'Delete project (keep at least one)' : 'Delete project…', disabled: S.projects.length <= 1, run: () => deleteProject(projById(p.id) || p) },
@@ -739,11 +710,8 @@ function pjRoving(list, sel, open) {
   return focus;
 }
 
-// ---- the Overview's helpers: the numbers, the sentence, the sparkline, the file cards (design/project-dashboard-2026-11-20,
-// direction B, kept inside the tiles of phase 3). Every number is one the page already has.
+// ---- the Overview's helpers. Every number is one the page already has.
 const PJD_DAY = 864e5;
-const PJD_ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>'; // Lucide arrow-right, as the mock
-const pjdMore = (go, text) => `<a href="#" class="db-more" data-go="${go}">${esc(text)}${PJD_ARROW}</a>`;
 const pjdLast = (s) => Number(s.updatedAt || s.createdAt) || 0;
 const pjSpent = (s) => (s.cost || 0) + (s.liveCost || 0);
 // Sessions started per day over the last 14 days (today last), counted from `roots` (top-level sessions).
@@ -757,64 +725,18 @@ function pjdDays(roots) {
   }
   return days;
 }
-// The numbers, counted from S: sessions (sub-sessions included) for working / waiting / spent; top-level ones for the
-// sparkline and the list, as the Sessions node counts them.
+// The numbers, counted from S: sub-sessions included for working / waiting / spent; top-level ones for the list.
 function pjDashData(p) {
   const ids = new Set(S.sessions.map((s) => s.id));
-  const mine = S.sessions.filter((s) => s.projectId === p.id), mineIds = new Set(mine.map((s) => s.id));
-  const roots = mine.filter((s) => !(s.parentId && ids.has(s.parentId)));
-  const week = Date.now() - 7 * PJD_DAY, cost = pjSpent;
-  const days = pjdDays(roots);
+  const mine = S.sessions.filter((s) => s.projectId === p.id), mineIds = new Set(mine.map((s) => s.id)), week = Date.now() - 7 * PJD_DAY;
   return {
-    roots,
-    working: mine.filter((s) => STATUS_TONE[s.status] === 'live').length,
+    roots: mine.filter((s) => !(s.parentId && ids.has(s.parentId))).sort((a, b) => pjdLast(b) - pjdLast(a)),
+    live: mine.filter((s) => STATUS_TONE[s.status] === 'live').sort((a, b) => !!a.parentId - !!b.parentId || pjdLast(b) - pjdLast(a)),
     waiting: mine.filter((s) => STATUS_TONE[s.status] === 'wait').length,
     approved: S.reviews.filter((r) => r.type === 'review' && r.status === 'resolved' && r.outcome?.decision === 'approved' && (r.resolvedAt || 0) >= week && mineIds.has(r.sessionId)).length,
-    spent: mine.reduce((a, s) => a + cost(s), 0),
-    spentWeek: mine.filter((s) => (Number(s.createdAt) || 0) >= week).reduce((a, s) => a + cost(s), 0),
-    days,
-    recent: [...roots].sort((a, b) => pjdLast(b) - pjdLast(a)).slice(0, 4),
+    spent: mine.reduce((a, s) => a + pjSpent(s), 0),
+    spentWeek: mine.filter((s) => (Number(s.createdAt) || 0) >= week).reduce((a, s) => a + pjSpent(s), 0),
   };
-}
-// "2 sessions working, 1 waiting for you"; the waiting part opens the Review inbox on this project's first waiting hand-in
-// (the inbox has no project filter). No "0 …" phrase.
-function pjdSentence(d) {
-  const wait = (txt) => `<a href="#" data-go="inbox" title="Open the first one in the review inbox">${txt}</a>`;
-  if (d.working && d.waiting) return `${projSessions(d.working)} working, ${wait(`${d.waiting} waiting for you`)}`;
-  if (d.working) return `${projSessions(d.working)} working`;
-  if (d.waiting) return wait(`${projSessions(d.waiting)} waiting for you`);
-  return 'Nothing running right now';
-}
-// The 14-day sparkline (dataviz: one series, no legend, the head names it; bars with a 3 px round top on a hairline base;
-// today in --live, the past in a lighter step of it). Each day has a hit area for the hover tip; the chart takes the keyboard
-// (Tab, then ← → Home End) and shows the same tip, read out by a live line.
-function pjdSpark(days) {
-  const w = 280, h = 52, bw = 13, gap = (w - days.length * bw) / (days.length - 1), max = Math.max(3, ...days.map((x) => x.n));
-  const bar = (x, hgt, r = 3) => { const k = Math.min(r, hgt, bw / 2), top = h - hgt; return `M${x},${h}V${top + k}Q${x},${top} ${x + k},${top}H${x + bw - k}Q${x + bw},${top} ${x + bw},${top + k}V${h}Z`; };
-  let s = `<line class="spk-0" x1="0" x2="${w}" y1="${h}" y2="${h}"/>`;
-  days.forEach((d, i) => { const x = i * (bw + gap); if (d.n) s += `<path class="${i === days.length - 1 ? 'spk-t' : 'spk-p'}" d="${bar(x, Math.max(2, (d.n / max) * (h - 2)))}"/>`; });
-  days.forEach((d, i) => { s += `<rect class="spk-hit" data-i="${i}" x="${Math.max(0, i * (bw + gap) - gap / 2)}" y="0" width="${bw + gap}" height="${h}"/>`; });
-  const total = days.reduce((a, d) => a + d.n, 0), today = days[days.length - 1].n;
-  const label = `Sessions started per day, ${pjDay(days[0].t)} to today: ${days.map((d) => d.n).join(', ')}`;
-  return `<div class="spk-h"><span>Sessions started, 14 days</span><b>${total}</b></div>
-    <div class="spk-c" tabindex="0" role="group" data-spk="c" aria-label="Sessions started per day. Left and right arrows go through the days"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(label)}">${s}</svg><div class="ch-tip" hidden></div><span class="sr" aria-live="polite"></span></div>
-    <div class="spk-x"><span>${esc(pjDay(days[0].t))}</span><span>Today, ${today}</span></div>`;
-}
-// A file card's preview: an image (saved in Luma, or a picture in the repo), a note's first lines, a link's host, else
-// the type mark at a large size. The mark sits under an image, so a picture that fails to load leaves the mark.
-const PJD_NOTE = new Map(); // note URL -> its text once read ('' while reading)
-function pjdPreview(p, f, gone, onNote) {
-  const miss = gone ? '<span class="pill err dbc-miss">Not found</span>' : '';
-  const img = f.kind === 'image' && f.file ? pfUrl(p, f) : f.kind === 'path' && IMG_EXT.test(f.target || '') && !gone ? fileUrl(f.target) : '';
-  if (img) return `<div class="dbc-pv">${pfMark(f)}<img src="${esc(img)}" alt="" loading="lazy" draggable="false">${miss}</div>`;
-  if (f.kind === 'note') {
-    const url = pfUrl(p, f);
-    if (url && !PJD_NOTE.has(url)) { PJD_NOTE.set(url, ''); fetch(url).then((r) => (r.ok ? r.text() : '')).then((t) => { PJD_NOTE.set(url, t.trim().slice(0, 400)); onNote(); }).catch(() => {}); }
-    const text = PJD_NOTE.get(url) || f.line || '';
-    return `<div class="dbc-pv note"><p>${esc(text)}</p></div>`;
-  }
-  if (f.kind === 'link') return `<div class="dbc-pv">${pfMark(f)}<span class="host">${esc(pfWhere(p, f))}</span></div>`;
-  return `<div class="dbc-pv">${pfMark(f)}${miss}</div>`;
 }
 // A file in Files, selected there (the Files pane selects a [data-tag] element on click).
 async function pjShowFile(pid, tag) {
@@ -833,161 +755,63 @@ function pjOpenFile(p, f) {
   if (f.kind === 'path' || f.kind === 'folder') return xpOpen(f.target);
   const url = pfUrl(p, f); if (url) window.open(url, '_blank', 'noopener');
 }
-// ---- Overview: a board of tiles (plans/projects-revamp.md phase 3, design/projects-revamp-2026-12-21/bento-a.png "a Polos") ---
-// Right now with the 14-day sparkline, Crew here, a mini Map, Pick up where you left off, the Plan ring, Recently added, Dev,
-// Spent per model. Every tile has its own empty state; a tile's title opens its tab (Crew and Spent have none). 3 columns,
-// then 2, then 1 on a narrow pane (CSS 29d). Numbers come from S; Map, Plans and Dev are read in the background (smNewest,
-// pjgPlans, devInfo) and the board paints again through projectTree() when one is back.
-const PJ_TILES = [
-  ['now', 'Right now', 'activity', 'sessions'], ['crew', 'Crew here', 'users', ''], ['map', 'Map', 'map', 'map'],
-  ['pick', 'Pick up where you left off', 'clock', 'sessions'], ['plan', 'Plan', 'listcheck', 'plans'],
-  ['files', 'Recently added', 'file', 'files'], ['dev', 'Dev', 'terminal', 'dev'], ['spent', 'Spent', 'coin', ''],
-];
-// Model families in a fixed categorical slot each (dataviz: colour follows the entity, never its rank); anything else is Other.
-const PJ_FAMS = ['Opus', 'Sonnet', 'Fable', 'Haiku', 'Gemini'];
-function pjFamily(s) {
-  const m = String(s.modelResolved || s.model || '');
-  if (s.provider === 'gemini' || /gemini/i.test(m)) return 'Gemini';
-  const x = /^claude-([a-z]+)/i.exec(m), f = x ? x[1][0].toUpperCase() + x[1].slice(1).toLowerCase() : '';
-  return PJ_FAMS.includes(f) ? f : 'Other';
-}
-// Every aura that worked here (sub-sessions included), most sessions first; `live` while one of theirs works.
+// Every aura that worked here (sub-sessions included), most sessions first.
 function pjCrew(p) {
   const n = new Map();
   for (const s of S.sessions) {
     if (s.projectId !== p.id || !whoName(s)) continue;
-    const x = n.get(whoName(s)) || { s, n: 0, live: false }; x.n++; if (STATUS_TONE[s.status] === 'live') x.live = true; n.set(whoName(s), x);
+    const x = n.get(whoName(s)) || { s, n: 0 }; x.n++; n.set(whoName(s), x);
   }
   return [...n.values()].sort((a, b) => b.n - a.n || whoName(a.s).localeCompare(whoName(b.s)));
 }
-// The mini map: up to 7 pages from the way in, breadth first along page-to-page links (menu links left out: they tie
-// everything to everything), two per row; the links between the shown pages as lines behind them.
-const PJ_MINI_ROW = 64, PJ_MINI_BOX = 34;
-function pjMiniMap(m) {
-  const real = m.pages.filter((x) => x.kind !== 'missing'), byId = new Map(real.map((x) => [x.id, x]));
-  const links = m.links.filter((l) => l.kind !== 'menu' && byId.has(l.from) && byId.has(l.to) && l.from !== l.to);
-  const out = new Map(); for (const l of links) { if (!out.has(l.from)) out.set(l.from, []); out.get(l.from).push(l.to); }
-  const pick = [], seen = new Set(), queue = real.filter((x) => x.entry).map((x) => x.id);
-  if (!queue.length && real[0]) queue.push(real[0].id);
-  while (pick.length < 7 && queue.length) { const id = queue.shift(); if (seen.has(id)) continue; seen.add(id); pick.push(id); queue.push(...(out.get(id) || [])); }
-  for (const x of real) { if (pick.length >= 7) break; if (!seen.has(x.id)) { seen.add(x.id); pick.push(x.id); } }
-  const at = new Map(pick.map((id, i) => { const row = Math.floor(i / 2), alone = i === pick.length - 1 && i % 2 === 0; return [id, { x: alone ? 50 : i % 2 ? 73 : 27, y: row * PJ_MINI_ROW }]; }));
-  const h = Math.ceil(pick.length / 2) * PJ_MINI_ROW - (PJ_MINI_ROW - PJ_MINI_BOX - 18), drawn = new Set();
-  let lines = '';
-  for (const l of links) {
-    const a = at.get(l.from), b = at.get(l.to), k = [l.from, l.to].sort().join('>'); if (!a || !b || drawn.has(k)) continue;
-    drawn.add(k); lines += `<line x1="${a.x}" y1="${a.y + PJ_MINI_BOX / 2}" x2="${b.x}" y2="${b.y + PJ_MINI_BOX / 2}" vector-effect="non-scaling-stroke"/>`;
-  }
-  const nodes = pick.map((id) => { const pg = byId.get(id), q = at.get(id); return `<span class="bt-mp" style="left:${q.x}%;top:${q.y}px" title="${esc(`${pg.title}${pg.route ? ` · ${pg.route}` : ''}`)}"><span class="bx">${smIco(smKind(pg)[1])}</span><span class="nm">${esc(pg.title)}</span></span>`; }).join('');
-  return { html: `<svg class="bt-ml" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}`, h, pages: real.length, links: links.length };
-}
-// A tile's quiet empty state: what is missing, one line why, and where to fix it.
-const pjEmpty = (t, p, go = '', label = '') => `<div class="bt-e"><b>${t}</b>${p ? `<p>${p}</p>` : ''}${go ? `<a href="#" class="db-more" data-go="${go}">${esc(label)}${PJD_ARROW}</a>` : ''}</div>`;
-
+// ---- Overview: the newest sessions left, what the project is right (design/projects-compact-2026-12-27/dalam-2-dua-lajur.png).
+// A fact the project does not have yet has no row, so nothing says "No map yet". One column on a narrow pane (CSS 29d).
+// Numbers come from S; plans, map and git are read in the background (pjgPlans, pjgMapPages, devInfo) and their rows join
+// through projectTree() when one is back.
+const PJO_ROWS = 12;
 function rootPane(el, p) {
-  el.innerHTML = `<div class="pj-in" data-pane="root"><div class="pj-hwrap"></div><div class="db bd">${PJ_TILES.map(([k]) => `<section class="bt bt-${k}" aria-labelledby="bt-${k}-h"></section>`).join('')}</div></div>`;
-  const root = $('.pj-in', el), body = $('.bd', root);
+  el.innerHTML = '<div class="pj-in" data-pane="root"><div class="pjo"><section class="pjo-l"></section><aside class="pjo-s" aria-label="About this project"></aside></div></div>';
+  const root = $('.pj-in', el), body = $('.pjo', root), left = $('.pjo-l', body), side = $('.pjo-s', body);
   const me = () => projById(p.id) || p;
-  let missing = new Set(), missKey = '', days = [];
-  // innerHTML of one tile only when it changed; the row, card or button that had the keyboard gets it back (`keys`: the
-  // attributes that name it, comma-separated)
-  const put = (part, html, keys) => {
-    const box = $(part, body); if (!box || box._h === html) return;
-    const a = document.activeElement, key = box.contains(a) ? keys.split(',').find((k) => a.closest(`[${k}]`)) : null, keep = key && a.closest(`[${key}]`).getAttribute(key);
+  let missing = new Set(), missKey = '';
+  // innerHTML only when it changed; the row that had the keyboard gets it back
+  const put = (box, html, key) => {
+    if (box._h === html) return;
+    const keep = box.contains(document.activeElement) ? document.activeElement.closest(`[${key}]`)?.getAttribute(key) : null;
     box.innerHTML = html; box._h = html;
-    if (key) { const r = $(`[${key}="${CSS.escape(keep)}"]`, box); if (r) { $$(`[${key}]`, box).forEach((x) => { if (x.hasAttribute('tabindex')) x.tabIndex = x === r ? 0 : -1; }); r.focus(); } }
+    const r = keep != null ? $(`[${key}="${CSS.escape(keep)}"]`, box) : null;
+    if (r) { if (r.matches('.pjo-r')) $$('.pjo-r', box).forEach((x) => { x.tabIndex = x === r ? 0 : -1; }); r.focus(); }
   };
-  // the tile's head: its title (a link to its tab when it has one), then its "All …" link
-  const tile = (k, more, inner, key = 'data-go') => {
-    const [, label, icon, go] = PJ_TILES.find((t) => t[0] === k);
-    const t = go ? `<a href="#" class="bt-tl" data-go="${go}" title="Open ${esc(PJ_TABS.find(([x]) => x === go)?.[1] || label)}">${ico(icon)}<span>${label}</span></a>` : `${ico(icon)}<span>${label}</span>`;
-    put(`.bt-${k}`, `<div class="bt-h"><h3 class="bt-t" id="bt-${k}-h">${t}</h3>${more || ''}</div><div class="bt-b">${inner}</div>`, key);
-  };
+  // a session's status only when it is news: working, waiting for you, an error
+  const state = (s) => { const t = STATUS_TONE[s.status]; return ['live', 'wait', 'err'].includes(t) ? `<span class="pjo-st ${t}">${t === 'live' ? '<i aria-hidden="true"></i>' : ''}${esc(STATUS_LABEL[s.status] || s.status)}</span>` : ''; };
   const paint = () => {
     if (!root.isConnected) return;
-    const pj = me(), d = pjDashData(pj), files = projFiles(pj), fresh = !d.roots.length;
-    const mine = S.sessions.filter((s) => s.projectId === pj.id);
-    // Right now: the answer, approved this week and the last session, a file not found; the sparkline beside it
-    const gone = files.filter((f) => missing.has(f.tag));
-    const miss = gone.length ? `<p class="ov-n">${ico('alert')}<span>${esc(gone[0].slot)}${gone.length > 1 ? ` and ${pjCount(gone.length - 1, 'more file')} are missing from their places` : ' is missing from its place'} · <a href="#" data-show="${esc(gone[0].tag)}">Show it</a></span></p>` : '';
-    const live = mine.find((s) => STATUS_TONE[s.status] === 'live' && !s.parentId) || mine.find((s) => STATUS_TONE[s.status] === 'live'), last = d.recent[0];
-    const appr = `<b>${d.approved}</b> hand-in${d.approved === 1 ? '' : 's'} approved this week`;
-    const lastLine = last ? `Last: ${esc(whoName(last) || 'No aura')}${last.code ? ` in <b>S-${last.code}</b>` : ''}, ${esc(ago(pjdLast(last) || Date.now()))}` : '';
-    const act = fresh ? `<button class="btn sm" type="button" data-start>${ico('play')}Start a session</button>`
-      : `<button class="btn sm" type="button" data-open="${esc((live || last).id)}">${ico('play')}${live ? 'Open' : 'Pick up'}${(live || last).code ? ` S-${(live || last).code}` : ''}</button>`;
-    days = d.days;
-    tile('now', '', `<div class="bt-nw${fresh ? ' one' : ''}"><div class="bt-ans">
-        <h2 class="ov-a">${fresh ? 'Nothing has run here yet' : pjdSentence(d)}</h2>
-        <p class="ov-s">${fresh ? 'Start a session and this board shows who works on what, what waits for you and what it costs.' : `${appr}<br>${lastLine}`}</p>${miss}
-        <div class="bt-act">${act}</div></div>
-        ${fresh ? '' : `<div class="spk">${pjdSpark(d.days)}</div>`}</div>`, 'data-show,data-open,data-start,data-spk,data-go');
-    // Crew here
-    const crew = pjCrew(pj);
-    tile('crew', crew.length > 4 ? `<span class="bt-m">+${crew.length - 4} more</span>` : '', crew.length
-      ? `<ul class="bt-cw">${crew.slice(0, 4).map((x) => `<li title="${esc(`${whoName(x.s)}: ${projSessions(x.n)} here${x.live ? ', working now' : ''}`)}"><span class="fc">${avatar(whoName(x.s), whoColor(x.s), 'lg', whoIcon(x.s))}${x.live ? '<i class="lv" aria-hidden="true"></i>' : ''}</span><b>${esc(whoName(x.s))}</b><span>${x.n}</span></li>`).join('')}</ul>`
-      : pjEmpty('No aura has worked here yet', 'Whoever runs a session in this project shows up here, with how many sessions.'));
-    // Map
-    const m = smNewest(pj.id);
-    if (m === undefined) tile('map', '', '<p class="bt-wait">Reading the map…</p>');
-    else if (!m) tile('map', '', pjEmpty('No map yet', 'A map shows every page of the website, its forms and where its buttons go.', 'map', 'Open Map'));
-    else {
-      const mm = pjMiniMap(m);
-      tile('map', pjdMore('map', 'Open'), `${mm.pages ? `<button type="button" class="bt-mm" data-go="map" style="height:${mm.h}px" aria-label="Open the map of ${esc(m.site)}: ${pjCount(mm.pages, 'page')}">${mm.html}</button>` : pjEmpty('The map has no pages', '')}
-        <div class="bt-f"><span>${pjCount(mm.pages, 'page')} · ${pjCount(mm.links, 'link')}</span><span>${m.sample ? 'hand-made sample' : `scanned ${esc(pjDay(m.scannedAt))}`}</span></div>`);
-    }
-    // Pick up where you left off
-    tile('pick', fresh ? '' : pjdMore('sessions', `All ${d.roots.length}`), fresh
-      ? pjEmpty('No sessions yet', 'Start one with Start a session above; the last three show here.')
-      : `<div class="db-sl" role="grid" aria-label="Recent sessions">${d.recent.slice(0, 3).map((s, i) => `<div class="db-srow" role="row" tabindex="${i ? -1 : 0}" data-id="${esc(s.id)}" title="Open in Sessions">
-          <span role="gridcell">${avatar(whoName(s) || '?', whoColor(s), 'sm', whoIcon(s))}</span>
-          <span class="db-st" role="gridcell"><span class="t" title="${esc(s.title || 'Untitled')}">${esc(s.title || 'Untitled')}</span><span class="w">${esc(whoName(s) || 'No aura')}${s.code ? ` · <span class="mono">S-${s.code}</span>` : ''}</span></span>
-          <span role="gridcell">${statusPill(s.status)}</span><span class="ago" role="gridcell">${esc(ago(pjdLast(s) || Date.now()).replace(/ ago$/, ''))}</span></div>`).join('')}</div>`, 'data-id,data-go');
-    // Plan: the newest plan that is not finished (else the newest), as a ring of its phases
-    const pl = pj.cwd ? pjgPlans(pj.id) : 0, plans = (plansCached('project', pj.id) || []).filter((x) => !x.error && x.phases?.length);
-    if (!pj.cwd) tile('plan', '', pjEmpty('No working folder', 'Plans are files in the folder\'s plans/; pick a folder in Settings.', 'about', 'Open Settings'));
-    else if (pl === undefined) tile('plan', '', '<p class="bt-wait">Reading plans…</p>');
-    else if (!plans.length) tile('plan', '', pjEmpty('No plan yet', 'Big work gets one: plans/&lt;topic&gt;.md, one phase per session.', 'plans', 'Open Plans'));
-    else {
-      const plan = plans.find((x) => x.status !== 'done') || plans[0], n = plan.phases.length, pd = plan.phases.filter((x) => x.status === 'done').length;
-      const ph = plan.current >= 0 ? plan.phases[plan.current] : null, run = ph && phaseRunner(plan, ph), left = plan.total - plan.done;
-      tile('plan', pjdMore('plans', plans.length > 1 ? `All ${plans.length}` : 'Open'), `<div class="bt-pl">${planRing(pd, n, 92, { act: plan.status !== 'done', run: false, label: `<b>${pd}/${n}</b><small>phases</small>` })}
-        <div class="bt-plt"><b title="${esc(plan.title)}">${esc(plan.title)}</b>
-        <p>${ph ? `Phase ${ph.n} · ${esc(ph.name)} ${run ? `runs in S-${run.code}` : 'next'}.` : 'Every phase is done.'}${plan.total ? ` ${left ? `${left} of ${pjCount(plan.total, 'item')} left.` : `All ${pjCount(plan.total, 'item')} done.`}` : ''}</p></div></div>`);
-    }
-    // Recently added
-    const recent = [...files].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 4);
-    tile('files', recent.length ? pjdMore('files', `All ${files.length}${(pj.folders || []).length ? ` in ${pjCount(pj.folders.length, 'folder')}` : ''}`) : '', recent.length
-      ? `<div class="dbc-g" role="list" aria-label="Recently added files">${recent.map((f, i) => { const g = missing.has(f.tag); return `<div class="dbc${g ? ' gone' : ''}" role="listitem" tabindex="${i ? -1 : 0}" data-tag="${esc(f.tag)}" title="${esc(g ? `${pfFull(f)} was not found` : f.slot)} · click to show it in Files, double-click to open">
-        ${pjdPreview(pj, f, g, paint)}
-        <div class="dbc-b"><div class="dbc-t"><span class="dbc-mk">${pfMark(f)}</span><span class="dbc-n">${esc(f.slot)}</span></div></div></div>`; }).join('')}</div>`
-      : pjEmpty('No files yet', 'Paste a path, attach a file or tag one; each gets a handle you can write in a brief.', 'files', 'Open Files'), 'data-tag,data-go');
-    // Dev: the branch, what changed, the last commit, the dev server's script
-    if (!pj.cwd) tile('dev', '', pjEmpty('No working folder', 'Pick one in Settings to see its git and run its dev server.', 'about', 'Open Settings'));
-    else {
-      const info = devInfo(pj), g = info?.git;
-      if (!info) tile('dev', '', devHeadBusy.has(pj.id) || !DEV_HEAD[pj.id] ? '<p class="bt-wait">Reading git…</p>' : pjEmpty('Could not read git', 'The Dev tab tries again.', 'dev', 'Open Dev'));
-      else {
-        const gl = !g?.repo ? `<p class="bt-dn">${{ 'no-git': 'Git is not installed here.', missing: 'The working folder is not there any more.', 'not-repo': 'Not a git repository.' }[g?.reason] || 'No git here.'}</p>`
-          : g.error ? `<p class="bt-dn">${ico('alert')} git status failed</p>`
-          : `<div class="bt-br">${ico('branch')}<b class="mono">${esc(g.detached ? 'detached HEAD' : g.branch)}</b><span class="bt-ch${g.total ? '' : ' ok'}">${g.total ? `${g.total} changed` : 'clean'}</span></div>
-            ${g.commits?.[0] ? `<p class="bt-cm" title="${esc(`${g.commits[0].hash} · ${g.commits[0].author}`)}">“${esc(g.commits[0].subject)}” · ${esc(ago(g.commits[0].at))}</p>` : '<p class="bt-dn">No commits yet.</p>'}`;
-        const sv = S.dev?.[pj.id] || info.server || null, on = sv?.status === 'running', script = on ? sv.script : info.defaultScript;
-        const run = info.pkg && info.scripts?.length && script
-          ? `<div class="bt-run${on ? ' on' : ''}"><span class="dt" aria-hidden="true"></span><span class="mono">npm run ${esc(script)}</span>${on && sv.url ? `<a href="${esc(sv.url)}" target="_blank" rel="noopener">${esc(sv.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}
-              <button class="btn icon sm" type="button" data-dev="srv" data-on="${on}" title="${on ? 'Stop the dev server' : `Start npm run ${esc(script)}`}" aria-label="${on ? 'Stop the dev server' : `Start npm run ${esc(script)}`}">${ico(on ? 'stop' : 'play')}</button></div>`
-          : `<p class="bt-dn">${info.pkg ? 'package.json has no scripts to run.' : 'No package.json, so no dev server here.'}</p>`;
-        tile('dev', '', `${gl}${run}`, 'data-dev,data-go');
-      }
-    }
-    // Spent per model (sub-sessions included): the total, this week, a stacked bar with a legend
-    const by = new Map(); for (const s of mine) { const c = pjSpent(s); if (c > 0) by.set(pjFamily(s), (by.get(pjFamily(s)) || 0) + c); }
-    const fams = [...by].sort((a, b) => b[1] - a[1]), pct = (v) => { const x = (v / d.spent) * 100; return x < 1 ? '<1%' : `${Math.round(x)}%`; };
-    const slot = (f) => (PJ_FAMS.indexOf(f) + 1) || 0;
-    tile('spent', '', d.spent > 0
-      ? `<div class="bt-sum"><b>${pjMoney(d.spent)}</b><span>${d.spentWeek > 0 ? `${money(d.spentWeek)} on sessions started this week` : 'nothing on sessions started this week'}</span></div>
-        <div class="bt-bar" role="img" aria-label="${esc(`Spent per model: ${fams.map(([f, v]) => `${f} ${money(v)}`).join(', ')}`)}">${fams.map(([f, v]) => `<i class="s${slot(f)}" style="flex-grow:${v.toFixed(4)}" title="${esc(`${f}: ${money(v)} (${pct(v).replace('<', 'under ')})`)}"></i>`).join('')}</div>
-        <div class="bt-lg">${fams.slice(0, 4).map(([f, v]) => `<span><i class="s${slot(f)}" aria-hidden="true"></i>${f} <b>${pct(v)}</b></span>`).join('')}${fams.length > 4 ? `<span>+${fams.length - 4} more</span>` : ''}</div>`
-      : pjEmpty('Nothing spent yet', 'What the sessions here cost shows per model, sub-sessions included.'));
+    const pj = me(), d = pjDashData(pj), files = projFiles(pj);
+    put(left, d.roots.length
+      ? `<div class="pjo-h"><h2>Sessions</h2>${d.roots.length > PJO_ROWS ? `<button type="button" class="pjo-lk" data-go="sessions">All ${d.roots.length}</button>` : ''}</div>
+        <div role="grid" aria-label="Newest sessions">${d.roots.slice(0, PJO_ROWS).map((s, i) => `<div class="pjo-r" role="row" tabindex="${i ? -1 : 0}" data-id="${esc(s.id)}" title="${esc(`${s.title || 'Untitled'} · ${whoName(s) || 'No aura'} · ${STATUS_LABEL[s.status] || s.status}`)}">
+          <span role="gridcell">${avatar(whoName(s) || '?', whoColor(s), 'sm', whoIcon(s))}</span><span class="t" role="gridcell">${esc(s.title || 'Untitled')}</span><span role="gridcell">${state(s)}</span><span class="c" role="gridcell">${s.code ? `S-${s.code}` : ''}</span><span class="w" role="gridcell">${esc(ago(pjdLast(s) || Date.now()).replace(/ ago$/, ''))}</span></div>`).join('')}</div>`
+      : `<div class="pjo-0"><h2>Nothing has run here yet</h2><p>Start a session, or give the project its files first.</p><div><button class="btn sm" type="button" data-go="start">${ico('play')}Start a session</button><button class="btn sm quiet" type="button" data-go="files">${ico('file')}Add files</button></div></div>`, d.roots.length ? 'data-id' : 'data-go');
+    // the facts: [title, value, where a click goes, tooltip]; no value, no row
+    const git = pj.cwd ? devInfo(pj)?.git : null, plans = (pj.cwd && pjgPlans(pj.id) && plansCached('project', pj.id) || []).filter((x) => !x.error && x.phases?.length);
+    const plan = plans.find((x) => x.status !== 'done') || plans[0], pd = plan ? plan.phases.filter((x) => x.status === 'done').length : 0;
+    const crew = pjCrew(pj), mods = pjMods(pj).mine, pages = pjgMapPages(pj.id), sv = S.dev?.[pj.id];
+    const gone = files.filter((f) => missing.has(f.tag)), t = (x) => `<span class="t">${esc(x)}</span>`, m = (x) => `<span class="m">${esc(x)}</span>`;
+    const now = [d.live.length && `${d.live.length} working`, d.waiting && `${d.waiting} waiting for you`].filter(Boolean).join(', ');
+    const facts = [
+      ['Status', now ? `<span class="pjo-st ${d.live.length ? 'live' : 'wait'}">${d.live.length ? '<i aria-hidden="true"></i>' : ''}${now}</span>` : 'Idle', d.waiting ? 'inbox' : d.live.length ? 'live' : '', d.waiting ? 'Open the first one in the review inbox' : d.live.length ? 'Open the session that works' : ''],
+      ['Plan', plan && `${planRing(pd, plan.phases.length, 18, { act: plan.status !== 'done' })}${t(plan.title)}`, 'plans', plan && `${plan.title}: ${pd} of ${plan.phases.length} phases done`],
+      ['Folder', pj.cwd && t(pjBase(pj.cwd)), 'folder', `${pj.cwd} · open it in Explorer`],
+      ['Branch', git?.repo && !git.error && `${t(git.detached ? 'detached' : git.branch)}${git.total ? m(`${git.total} changed`) : ''}`, 'dev', 'Git, read only · open Dev'],
+      ['Dev server', sv?.status === 'running' && t((sv.url || `npm run ${sv.script}`).replace(/^https?:\/\//, '').replace(/\/$/, '')), 'dev', 'Running · open Dev'],
+      ['Lead', crew[0] && `${avatar(whoName(crew[0].s), whoColor(crew[0].s), 'sm', whoIcon(crew[0].s))}${t(whoName(crew[0].s))}${crew.length > 1 ? m(`+${crew.length - 1}`) : ''}`, 'sessions', crew.map((x) => `${whoName(x.s)}: ${projSessions(x.n)}`).join('\n')],
+      ['Knowledge', mods[0] && `${t(mods[0].name)}${mods.length > 1 ? m(`+${mods.length - 1}`) : ''}`, 'knowledge', mods.map((x) => x.name).join('\n')],
+      ['Map', pages && t(pjCount(pages, 'page')), 'map', 'Pages in the newest map'],
+      ['Approved', d.approved && t(`${d.approved} this week`), '', ''],
+      ['Spent', d.spent > 0 && `${t(pjMoney(d.spent))}${d.spentWeek > 0 ? m(`${pjMoney(d.spentWeek)} this week`) : ''}`, '', `${money(d.spent)}, sub-sessions included`],
+    ].filter(([, v]) => v);
+    put(side, facts.map(([k, v, go, tip]) => { const tag = go ? 'button' : 'div'; return `<${tag} class="pjo-f"${go ? ` type="button" data-go="${go}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}><span>${k}</span><span>${v}</span></${tag}>`; }).join('')
+      + (gone.length ? `<button type="button" class="pjo-miss" data-go="missing" title="${esc(gone.map((f) => f.slot).join('\n'))}">${ico('alert')}<span>${pjCount(gone.length, 'file')} missing</span></button>` : ''), 'data-go');
     const key = files.filter((f) => (f.kind === 'path' || f.kind === 'folder') && f.target).map((f) => f.tag + '=' + f.target).join('|');
     if (key !== missKey) { missKey = key; checkMissing(); }
   };
@@ -1001,85 +825,25 @@ function rootPane(el, p) {
     if ([...out].join() === [...missing].join()) return;
     missing = out; if (el._pj === api_) paint();
   }
-  pjWirePane(root, p);
   const go = (to) => {
+    const pj = me();
+    if (to === 'start') return startFromEditor('project', () => newSession({ projectId: p.id }));
+    if (to === 'folder') return xpOpen(pj.cwd);
+    if (to === 'missing') { const f = projFiles(pj).find((x) => missing.has(x.tag)); if (f) pjShowFile(p.id, f.tag); return; }
+    if (to === 'live') { const s = pjDashData(pj).live[0]; if (s) pjOpenSession(s.id); return; }
     if (to === 'inbox') {
       // the inbox has no project filter: open it on this project's first waiting hand-in (sub-sessions included)
-      const mine = new Set(S.sessions.filter((s) => s.projectId === p.id).map((s) => s.id));
-      const r = pendingReviews().find((x) => mine.has(x.sessionId));
-      if (r) { openReview(r.id); return; }
-      S.inboxFilter = 'pending'; S.sel.review = null; $$('#inbox-filter button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'pending')); showView('inbox'); return; }
-    pjSelect(p.id, to);
+      const mine = new Set(S.sessions.filter((s) => s.projectId === p.id).map((s) => s.id)), r = pendingReviews().find((x) => mine.has(x.sessionId));
+      if (r) return openReview(r.id);
+      S.sel.review = null; return showView('inbox');
+    }
+    return pjSelect(p.id, to);
   };
-  // the dev server from the Dev tile: the same routes as the Dev tab (ui/js/dev.js)
-  const dev = async (b) => {
-    const pj = me(), info = devInfo(pj), on = b.dataset.on === 'true';
-    busy(b, true);
-    try { devArrived(await projApi('POST', devUrl(pj.id, on ? '/stop' : '/start'), on ? undefined : { script: info?.defaultScript })); }
-    catch (e) { toast(e.message, true); busy(b, false); }
-  };
-  let clickT = null; // a card's click waits for a possible double-click (open) before it goes to Files
   body.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); go(a.dataset.go); return; }
-    const sh = e.target.closest('[data-show]'); if (sh) { e.preventDefault(); pjShowFile(p.id, sh.dataset.show); return; }
-    if (e.target.closest('[data-start]')) { startFromEditor('project', () => newSession({ projectId: p.id })); return; }
-    const o = e.target.closest('[data-open]'); if (o) { pjOpenSession(o.dataset.open); return; }
-    const dv = e.target.closest('[data-dev]'); if (dv) { dev(dv); return; }
-    const r = e.target.closest('.db-srow'); if (r) { pjOpenSession(r.dataset.id); return; }
-    const c = e.target.closest('.dbc');
-    if (c) { clearTimeout(clickT); if (e.detail > 1) return; c.focus(); clickT = setTimeout(() => pjShowFile(p.id, c.dataset.tag), 300); } // 300 = waits out a double-click, short enough to feel like a click
+    const a = e.target.closest('[data-go]'); if (a) { go(a.dataset.go); return; }
+    const r = e.target.closest('.pjo-r'); if (r) pjOpenSession(r.dataset.id);
   });
-  body.addEventListener('dblclick', (e) => {
-    const c = e.target.closest('.dbc'); if (!c) return;
-    clearTimeout(clickT);
-    const f = projFiles(me()).find((x) => x.tag === c.dataset.tag); if (f) pjOpenFile(me(), f);
-  });
-  body.addEventListener('keydown', (e) => {
-    const c = e.target.closest?.('.dbc'); if (!c || e.target !== c) return;
-    const cs = $$('.dbc', body), i = cs.indexOf(c), k = e.key;
-    const to = k === 'ArrowRight' || k === 'ArrowDown' ? cs[i + 1] : k === 'ArrowLeft' || k === 'ArrowUp' ? cs[i - 1] : k === 'Home' ? cs[0] : k === 'End' ? cs[cs.length - 1] : null;
-    if (to) { e.preventDefault(); cs.forEach((x) => { x.tabIndex = x === to ? 0 : -1; }); to.focus(); return; }
-    if (k === 'Enter') { e.preventDefault(); pjShowFile(p.id, c.dataset.tag); }
-  });
-  pjRoving(body, '.db-srow', (r) => pjOpenSession(r.dataset.id));
-  // the sparkline's tip: the day and its count, on hover or on the day the keyboard is on (spkI)
-  let spkI = -1;
-  const tipAt = (i) => {
-    const tip = $('.spk .ch-tip', body), d = days[i], h = $(`.spk-hit[data-i="${i}"]`, body); if (!tip) return '';
-    if (!d || !h) { tip.hidden = true; return ''; }
-    const svg = h.ownerSVGElement, box = svg.getBoundingClientRect(), r = h.getBoundingClientRect();
-    tip.innerHTML = `<b>${i === days.length - 1 ? 'Today' : esc(pjDay(d.t))}</b> · ${projSessions(d.n)} started`;
-    tip.hidden = false;
-    const half = tip.offsetWidth / 2; // kept inside the chart's width, so the last days' tip does not run off the pane
-    tip.style.left = `${Math.min(Math.max(r.left - box.left + r.width / 2, half), box.width - half)}px`;
-    return tip.textContent;
-  };
-  const spkKey = (i) => {
-    spkI = Math.max(0, Math.min(days.length - 1, i));
-    $$('.spk-hit', body).forEach((x) => x.classList.toggle('on', Number(x.dataset.i) === spkI));
-    const said = tipAt(spkI), live = $('.spk-c .sr', body); if (live) live.textContent = said;
-  };
-  body.addEventListener('pointerover', (e) => {
-    const h = e.target.closest?.('.spk-hit'), tip = $('.spk .ch-tip', body); if (!tip) return;
-    if (!h) { tip.hidden = true; return; }
-    tipAt(Number(h.dataset.i));
-  });
-  body.addEventListener('pointerleave', () => { const tip = $('.spk .ch-tip', body); if (tip && !body.querySelector('.spk-c:focus')) tip.hidden = true; });
-  body.addEventListener('focusin', (e) => { if (e.target.matches?.('.spk-c')) spkKey(spkI < 0 ? days.length - 1 : spkI); });
-  body.addEventListener('focusout', (e) => {
-    if (!e.target.matches?.('.spk-c')) return;
-    const tip = $('.spk .ch-tip', body); if (tip) tip.hidden = true;
-    $$('.spk-hit.on', body).forEach((x) => x.classList.remove('on'));
-  });
-  body.addEventListener('keydown', (e) => {
-    if (!e.target.matches?.('.spk-c')) return;
-    const k = e.key, n = days.length;
-    const to = k === 'ArrowLeft' || k === 'ArrowDown' ? spkI - 1 : k === 'ArrowRight' || k === 'ArrowUp' ? spkI + 1 : k === 'Home' ? 0 : k === 'End' ? n - 1 : null;
-    if (to == null) return;
-    e.preventDefault(); spkKey(to);
-  });
-  // a preview image that does not load: the type mark under it shows
-  body.addEventListener('error', (e) => { const i = e.target; if (i?.tagName === 'IMG' && i.closest('.dbc-pv')) i.remove(); }, true);
+  pjRoving(body, '.pjo-r', (r) => pjOpenSession(r.dataset.id));
   // countsArrived: projectTree() calls it when a map, a plans read or a git read is back
   const api_ = { keep: () => true, refresh: paint, countsArrived: paint, checkMissing };
   paint();
@@ -1521,13 +1285,13 @@ function filesPane(el, saved, folder) {
         <span class="l">Folder</span><span class="v"><select id="pj-dp-folder" data-f="folder" aria-label="Folder of ${esc(f.slot)}: pick one to move it there" title="Pick a folder to move the file there">${opts}</select></span>
         <span class="l">Added</span><span class="v">${esc(pjDate(f.addedAt))}</span>
       </div>
-      <div class="pjd-act">${open}${isPath ? `<button class="btn icon quiet sm" type="button" data-act="reveal" data-f="reveal" title="Show in Explorer" aria-label="Show in Explorer">${ico('foldersearch')}</button>` : ''}<button class="btn icon quiet sm" type="button" data-act="more" data-f="more" title="More: the ⋯ menu of the card" aria-label="More" aria-haspopup="menu">${ico('dots')}</button><button class="btn icon sm danger pjd-rm" type="button" data-act="remove" data-f="remove" title="Remove (Delete)" aria-label="Remove">${ico('trash')}</button></div>`;
+      <div class="pjd-act">${open}${isPath ? `<button class="btn icon quiet sm" type="button" data-act="reveal" data-f="reveal" title="Show in Explorer" aria-label="Show in Explorer">${ico('foldersearch')}</button>` : ''}<button class="btn icon quiet sm" type="button" data-act="more" data-f="more" title="More: the ⋯ menu of the card" aria-label="More" aria-haspopup="menu">${ico('dots')}</button><button class="btn icon quiet sm del pjd-rm" type="button" data-act="remove" data-f="remove" title="Remove (Delete)" aria-label="Remove">${ico('trash')}</button></div>`;
   }
   function panelFolder(p, s) {
     const all = p.folders || [];
     const name = s.root ? 'Files' : s.d, k = 'd:' + name, n = s.root ? projFiles(p).length : pjInFolder(p, name).length, i = all.indexOf(name);
     const holds = s.root ? pjFilesSummary(p) : n ? pjCount(n, 'file') : 'Nothing yet';
-    const act = [s.tile && `<button class="btn sm" type="button" data-act="openfolder" data-f="openfolder">${ico('folderopen')}Open</button>`, !s.root && `<button class="btn sm danger" type="button" data-act="delfolder" data-f="delfolder">${ico('trash')}Delete folder</button>`].filter(Boolean).join('');
+    const act = [s.tile && `<button class="btn sm" type="button" data-act="openfolder" data-f="openfolder">${ico('folderopen')}Open</button>`, !s.root && `<button class="btn sm quiet del" type="button" data-act="delfolder" data-f="delfolder">${ico('trash')}Delete folder</button>`].filter(Boolean).join('');
     return `<div class="pjd-top"><span class="t">Details</span><button class="btn icon quiet sm" type="button" data-act="close" data-f="close" aria-label="Close details" title="Close details">${ico('x')}</button></div>
       <div class="pjd-dpv"><span class="xp-fi d">${ico('mfolder')}</span></div>
       <div class="pjd-dn">${rnHere(k, 'panel') ? rnInput(k, `Name of the folder ${name}`) : `<span>${esc(name)}</span>`}${s.root ? '' : `<button class="btn icon quiet sm" type="button" data-act="rename" data-f="rename" title="Rename (F2)" aria-label="Rename">${ico('filepen')}</button>`}</div>
@@ -2012,8 +1776,7 @@ function paintSessionProject() {
   if (S.sessionProject !== 'all' && !projById(S.sessionProject)) S.sessionProject = 'all';
   if (box.hidden || picker.sel === sel) return;
   const all = projStatsAll(), total = [...all.values()].reduce((a, st) => a + st.roots, 0);
-  // the head shows the short "All"; the open list says "All projects" (data-label, ui/js/picker.js)
-  const html = `<option value="all" data-label="All projects" data-sub="${projSessions(total)}">All</option><optgroup label="Projects">${projSorted(all).map((p) => `<option value="${esc(p.id)}"${projOptAttrs(p)} data-sub="${esc(p.cwd ? cwdLabel(p.cwd) : 'no folder')}" data-meta="${projStats(p, all).roots}">${esc(p.name)}</option>`).join('')}</optgroup>`;
+  const html = `<option value="all" data-sub="${projSessions(total)}">All projects</option><optgroup label="Projects">${projSorted(all).map((p) => `<option value="${esc(p.id)}"${projOptAttrs(p)} data-sub="${esc(p.cwd ? cwdLabel(p.cwd) : 'no folder')}" data-meta="${projStats(p, all).roots}">${esc(p.name)}</option>`).join('')}</optgroup>`;
   if (sel._html !== html) { sel.innerHTML = html; sel._html = html; }
   if (sel.value !== S.sessionProject) sel.value = S.sessionProject;
   const p = projById(S.sessionProject);

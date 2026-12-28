@@ -1031,8 +1031,7 @@ function officeBuild(el) {
       else selectSession(c.sid);
     },
     onInbox: () => {
-      S.inboxFilter = 'pending'; S.sel.review = null;
-      $$('#inbox-filter button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'pending'));
+      S.sel.review = null;
       showView('inbox');
     },
   });

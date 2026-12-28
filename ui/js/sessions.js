@@ -93,7 +93,9 @@ function whenShort(t) {
   const d = new Date(t); if (!t || isNaN(d)) return '';
   return d.toDateString() === new Date().toDateString() ? HM.format(d) : DAY_SHORT.format(d);
 }
-// look (a phase in a plan group, ui/js/plan-groups.js): { title, tip, node }, node = the numbered dot that stands in for the logo
+// Finished and not opened yet: a small thin check beside the time, a grey dot when it failed (owner, 26 Dec 2026: no bold title, no purple dot).
+const newMark = (tone) => (tone === 'err' ? '<i class="udot" title="Not opened since it stopped"></i>' : `<i class="unew" title="Finished, not opened yet">${ico('check')}</i>`);
+// look (a phase in a plan group, ui/js/plan-groups.js): { title, tip, node, cls }, node = the status icon that stands in for the logo
 function compactRowHtml(s, tone, unseen = false, look = null) {
   const own = STATUS_TONE[s.status] || 'off';
   const p = S.projectsOff ? null : projOf(s);
@@ -107,10 +109,10 @@ function compactRowHtml(s, tone, unseen = false, look = null) {
     : tone === 'wait' ? (own === 'wait' ? STATUS_LABEL[s.status] : 'needs you')
     : tone === 'err' ? STATUS_LABEL[s.status] || s.status : '';
   const tip = (look?.tip || '') + [s.code ? `S-${s.code}` : '', chat ? 'Tanya with Luma' : '', STATUS_LABEL[s.status] || s.status, p?.name, modelName(model), chat ? '' : whoName(s), s.activity].filter(Boolean).join(' · ');
-  return `<button class="row crow t-${tone}${chat ? ' chat' : ''} ${fresh('s:' + s.id)} ${S.sel.session === s.id ? 'sel' : ''}${unseen ? ' unseen' : ''}" data-id="${s.id}" title="${esc(tip)}">
+  return `<button class="row crow t-${tone}${chat ? ' chat' : ''} ${fresh('s:' + s.id)} ${S.sel.session === s.id ? 'sel' : ''}${unseen ? ' unseen' : ''}${look?.cls ? ' ' + look.cls : ''}" data-id="${s.id}" title="${esc(tip)}">
         ${look ? look.node : `<span class="lw"><i class="ring"></i>${logo}${badge}</span>`}
         <span class="ct">${chat ? `<i class="tq" aria-label="Tanya">${ico('message')}</i>` : ''}${esc(look?.title || s.title)}</span>
-        <span class="cm">${unseen ? '<i class="udot" title="Not opened since it finished"></i>' : ''}${mark}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(s.updatedAt)}</span>`}</span>
+        <span class="cm">${unseen ? newMark(tone) : ''}${mark}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(s.updatedAt)}</span>`}</span>
       </button>`;
 }
 // The sub-session chevron on a compact branch: a sibling of the row (a button cannot hold a button), with a dot for who needs you or works.
@@ -167,12 +169,12 @@ function toggleBranch(id, force) {
   const t = b.querySelector(':scope > .node [data-toggle]');
   t.setAttribute('aria-expanded', String(open)); t.title = t.title.replace(/^(Hide|Show)/, open ? 'Hide' : 'Show');
 }
-// ---- history: grouped by day, filtered to what is working or still to check -------------------
+// ---- history: grouped by day, narrowed to what is working when asked -------------------
 // "Checked" is per browser: a session counts as checked once it was open on screen after its last
 // change. Sessions from before this existed count as checked (seenBase), so the list starts clean.
 if (!PREF.seenBase) { PREF.seenBase = Date.now(); savePref(); }
 PREF.seenAt ||= {};
-S.sessionFilter = ['all', 'live', 'check'].includes(PREF.sessionFilter) ? PREF.sessionFilter : 'all';
+S.sessionFilter = PREF.sessionFilter === 'live' ? 'live' : 'all'; // the To check tab went on 26 Dec 2026: the check marks in the list say it
 const seenAt = (id) => Math.max(PREF.seenBase || 0, PREF.seenAt[id] || 0);
 // The open session is being looked at, so whatever it did so far is checked.
 function markSeen() {
@@ -231,19 +233,17 @@ function dayLabel(t) {
   if (isNaN(d)) return 'Invalid Date';
   return (d.getFullYear() === today.getFullYear() ? DAY_THIS_YEAR : DAY_OTHER_YEAR).format(d);
 }
-let filterKey = '';
-document.fonts?.ready.then(() => { filterKey = ''; }); // the web font changes the tabs' widths: measure again on the next redraw
-function paintSessionFilter(n) {
-  // the thumb is measured only when the pick or a count changed: measuring lays the page out
-  const key = `${S.sessionFilter}|${n.live}|${n.check}`;
-  if (key === filterKey && parseFloat($('#session-filter .thumb')?.style.width) > 0) return;
-  filterKey = key;
-  for (const b of $$('#session-filter button')) {
-    b.classList.toggle('on', b.dataset.f === S.sessionFilter);
-    const c = $('.cnt', b); if (c) c.textContent = n[b.dataset.f] || '';
-    if (b.dataset.f === 'live') b.classList.toggle('has-live', n.live > 0);
-  }
-  segThumb($('#session-filter'));
+// The line under the search: Working (a switch, there only while something works or it is on) and check all.
+function paintSessionBar(live, unseen) {
+  const on = S.sessionFilter === 'live', b = $('#session-live'), c = $('#session-check-all');
+  b.hidden = !live && !on;
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Show every session again' : 'Show only the sessions with an aura at work';
+  $('.cnt', b).textContent = live || '';
+  S.unseenIds = unseen;
+  c.disabled = !unseen.length;
+  c.title = unseen.length ? `Mark ${unseen.length === 1 ? '1 finished session' : `all ${unseen.length} finished sessions`} as checked` : 'Everything is checked';
+  c.setAttribute('aria-label', c.title);
 }
 // ---- search: by code (S-12, s12, 12), id (the start of it, 4 characters or more) or title words --------------------
 // While something is typed the list turns flat: every matching session, sub-sessions too, best first then newest,
@@ -302,7 +302,9 @@ function renderSessions() {
   // the counts are the picked project's own; the open session from another project is listed but not counted
   const counted = pf ? rows.filter((x) => x.r.projectId === pf.id) : rows;
   const count = (k) => counted.reduce((n, x) => n + (x.st.n ? x.st.n[k] : x.st[k] ? 1 : 0), 0); // sessions, not plan groups
-  paintSessionFilter({ live: count('live'), check: count('check') });
+  // finished and not opened: the ids behind the check marks, in a plan group those of its own sessions (as planState counts them)
+  const unseen = counted.filter((x) => x.st.unseen).flatMap((x) => (x.r.planGroup ? kids[x.r.id].filter((s) => x.r.tops.has(s.id) && treeState(s, kids).unseen) : [x.r])).map((s) => s.id);
+  paintSessionBar(count('live'), unseen);
   if (S.sessionQ.trim()) {
     const pool = pf ? allRoots.filter((r) => r.projectId === pf.id).flatMap((r) => [r, ...descendants(r.id, kids)]) : S.sessions;
     renderSearch(list, pool, pf, kids);
@@ -312,16 +314,15 @@ function renderSessions() {
   list._search = null;
   const f = S.sessionFilter;
   // the open session stays in the list only if it was opened from this filter's list, so it does not vanish on opening
-  const shown = rows.filter((x) => f === 'all' || (isOpen(x.r) && S.sel.session === S.keepOpen) || (f === 'live' ? x.st.live : x.st.check)).sort(byBorn);
+  const shown = rows.filter((x) => f === 'all' || (isOpen(x.r) && S.sel.session === S.keepOpen) || x.st.live).sort(byBorn);
   if (!roots.length && pf) {
     list.innerHTML = `<div class="empty">${ico('briefcase')}<div class="t-title">No sessions in ${esc(pf.name)} yet</div><p>Start one on the home with this project picked.</p><button class="btn sm quiet" type="button" id="sl-all-projects">Show all projects</button></div>`;
     $('#sl-all-projects').onclick = () => { S.sessionProject = PREF.sessionProject = 'all'; savePref(); renderSessions(); };
   } else if (!roots.length) {
     list.innerHTML = `<div class="empty">${ico('layers')}<div class="t-title">No sessions yet</div><p>Start one with a role, a working directory and a brief. It will show up here with its live status.</p></div>`;
   } else if (!shown.length) {
-    list.innerHTML = f === 'live'
-      ? `<div class="empty">${ico('activity')}<div class="t-title">Nothing is working</div><p>Sessions with an aura at work show here while they run.</p></div>`
-      : `<div class="empty">${ico('checkcircle')}<div class="t-title">All checked</div><p>Sessions that finish or wait for you show here until you open them.</p></div>`;
+    list.innerHTML = `<div class="empty">${ico('activity')}<div class="t-title">Nothing is working</div><p>Sessions with an aura at work show here while they run.</p><button class="btn sm quiet" type="button" id="sl-all">Show all sessions</button></div>`;
+    $('#sl-all').onclick = () => $('#session-live').click();
   } else {
     const must = (x) => isOpen(x.r) || x.st.live || x.st.check;
     const inWin = shown.filter((x) => x.st.born >= S.histFrom.sessions || must(x));
@@ -345,10 +346,7 @@ function renderSessions() {
     // A day shows its first DAY_CAP sessions; "Show N more" opens the rest. The open session, and
     // anything working or waiting for you, is never hidden behind it.
     const quiet = inWin.length ? '' : `<p class="hist-none">Nothing in the last ${HIST_DAYS} days.</p>`;
-    // To check: one click marks every finished, unopened session as checked; the ones waiting for your answer stay
-    const unseenN = f === 'check' ? counted.reduce((n, x) => n + (x.st.unseenN ?? (x.st.unseen ? 1 : 0)), 0) : 0;
-    const checkAll = unseenN > 1 ? `<div class="chk-all"><span>${unseenN} finished, not opened</span><button class="btn sm quiet" type="button" id="sl-check-all" title="Sessions waiting for your answer stay in the list">${ico('check')}Mark all as checked</button></div>` : '';
-    const frame = checkAll + quiet + pinHtml + groups.map((g) => {
+    const frame = quiet + pinHtml + groups.map((g) => {
       const open = S.dayMore.has(g.label);
       const keep = g.items.filter((x, i) => i < (S.dense ? DAY_CAP_DENSE : DAY_CAP) || must(x));
       const hidden = g.items.length - keep.length;
@@ -377,14 +375,6 @@ function renderSessions() {
       list._drawn = els.length === nodes.length ? { frame, nodes, els } : null;
       wireOlder(list, renderSessions);
       wireSessionCards(list);
-      const ca = $('#sl-check-all', list);
-      if (ca) ca.onclick = () => {
-        const { roots: rs, kids: ks } = sessionTree(), now = Date.now();
-        const pick = !S.projectsOff && S.sessionProject !== 'all' ? projById(S.sessionProject) : null;
-        for (const r of rs) if ((!pick || r.projectId === pick.id) && treeState(r, ks).unseen) PREF.seenAt[r.id] = now;
-        savePref(); renderSessions();
-        if (typeof renderOfficeDock === 'function') renderOfficeDock();
-      };
       $$('.dg-more:not(.hist-more)', list).forEach((b) => b.onclick = () => {
         const k = b.dataset.more;
         if (S.dayMore.has(k)) S.dayMore.delete(k); else S.dayMore.add(k);
@@ -402,11 +392,22 @@ function wireSessionCards(root) {
   all('.row[data-id]').forEach((c) => c.onclick = () => { S.keepOpen = c.dataset.id; selectSession(c.dataset.id); });
   all('[data-toggle]').forEach((t) => t.onclick = () => toggleBranch(t.dataset.toggle));
 }
-$$('#session-filter button').forEach((b) => b.onclick = () => {
-  if (S.sessionFilter === b.dataset.f) return;
+$('#session-live').onclick = () => {
   S.keepOpen = null;
-  S.sessionFilter = PREF.sessionFilter = b.dataset.f; savePref(); renderSessions();
-});
+  S.sessionFilter = PREF.sessionFilter = S.sessionFilter === 'live' ? 'all' : 'live'; savePref(); renderSessions();
+};
+// Check all: every finished, unopened session of the picked project counts as opened; what waits for your answer stays in Needs you.
+$('#session-check-all').onclick = () => {
+  const ids = S.unseenIds, was = ids.map((id) => PREF.seenAt[id]), now = Date.now();
+  if (!ids.length) return;
+  const redraw = () => { savePref(); renderSessions(); if (typeof renderOfficeDock === 'function') renderOfficeDock(); };
+  for (const id of ids) PREF.seenAt[id] = now;
+  redraw();
+  toast(ids.length === 1 ? '1 session checked' : `${ids.length} sessions checked`, false, { label: 'Undo', run: () => {
+    ids.forEach((id, i) => { if (was[i]) PREF.seenAt[id] = was[i]; else delete PREF.seenAt[id]; });
+    redraw();
+  } });
+};
 // Search: each key redraws the result list; Esc clears the box first, then lets Esc do its usual job.
 $('#session-q').oninput = (ev) => { S.sessionQ = ev.target.value; $('#session-list').scrollTop = 0; renderSessions(); };
 $('#session-q').onkeydown = (ev) => {
@@ -433,7 +434,7 @@ function setListW(w) {
   document.documentElement.style.setProperty('--list-w', w + 'px');
   return w;
 }
-function resegs() { for (const id of ['#session-filter', '#inbox-filter', '#crew-tab', '#mx-filter']) segThumb($(id)); }
+function resegs() { for (const id of ['#crew-tab', '#mx-filter']) segThumb($(id)); }
 function initListResize() {
   if (PREF.listW) setListW(PREF.listW);
   for (const col of $$('.col.list')) {
@@ -505,7 +506,9 @@ async function selectSession(id) {
   if (S.view !== 'sessions') showView('sessions');
   if (!S.logs[id] && !S.loading[id]) {
     S.loading[id] = true; renderSessions();
-    try { S.logs[id] = await api('GET', `/api/sessions/${id}/log`); } catch (e) { S.logs[id] = []; toast(e.message, true); }
+    // its decided hand-ins come light with the page; Files in the log lists what they delivered (transcript.js sessionFiles)
+    const cold = S.reviews.some((r) => r.cold && r.sessionId === id) ? api('GET', `/api/sessions/${id}/reviews`).then((all) => all.forEach(reviewFill)).catch((e) => toast(e.message, true)) : null;
+    try { S.logs[id] = await api('GET', `/api/sessions/${id}/log`); await cold; } catch (e) { S.logs[id] = []; toast(e.message, true); }
     S.loading[id] = false;
   }
   renderSessions();

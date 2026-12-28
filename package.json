@@ -1,6 +1,6 @@
 {
   "name": "luma-deck",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Local console for agentic programming: run Claude Agent SDK sessions with roles, monitor them live, and review their work in an inbox.",
@@ -13,6 +13,7 @@
     "dev": "node --watch server/index.js",
     "app": "node electron/start.cjs",
     "shortcut": "node electron/start.cjs --install-shortcuts",
+    "update": "node launcher/update.js",
     "web": "node launcher/launch.js",
     "stop": "node launcher/launch.js --stop"
   },

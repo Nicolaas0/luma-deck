@@ -27,13 +27,14 @@ function claudeInSettings() {
   return { w, alive: () => claudeSetW === w && !setupShowing(), redraw: () => paintClaudeSection({ acted: true }) };
 }
 
-async function obClaudeCheck(at = claudeInSetup()) {
+async function obClaudeCheck(at = claudeInSetup(), { asked = true } = {}) { // asked: the user pressed Check again
   const { w, alive, redraw } = at;
   if (w.claudeBusy) return;
-  Object.assign(w, { claudeBusy: 'check', claudeError: '', keyError: '' });
+  Object.assign(w, { claudeBusy: 'check', claudeError: '', keyError: '', missed: false });
   redraw();
   try { S.claude = await api('POST', '/api/claude/check'); } catch (e) { w.claudeError = obError(e); }
   w.claudeBusy = '';
+  w.missed = asked && !w.claudeError && !S.claude.connected && !S.claude.error;
   if (alive()) redraw();
 }
 async function obClaudeConnect(at = claudeInSetup()) {
@@ -71,6 +72,100 @@ async function obClaudeRemove(at = claudeInSetup()) {
   try { S.claude = await api('DELETE', '/api/claude/key'); } catch (e) { w.claudeError = obError(e); }
   w.claudeBusy = '';
   if (alive()) redraw();
+}
+
+// ---- the tutorial: numbered steps with a command to copy, and a window that notices by itself when it worked
+// Nothing here runs a command or starts a login: the user does, in their own terminal. This window only looks again: when it
+// gets the focus back, and every few seconds for ten minutes after a command was copied.
+const OB_AGY_INSTALL = 'irm https://antigravity.google/cli/install.ps1 | iex'; // Google's own line, antigravity.google/docs/getting-started (read 25 Dec 2026)
+const OB_WATCH_EVERY = 5000, OB_WATCH_FOR = 10 * 60 * 1000;
+const obLoginCmd = () => S.meta.claudeLogin || 'claude auth login'; // server/claude.js loginCommand
+const obHowKey = (w) => (w.how || (w.key.trim() || S.claude?.hasKey ? 'key' : 'plan')) === 'key';
+const obCmd = (text) => `<div class="ob-cmd"><code>${esc(text)}</code><button type="button" class="btn sm" id="ob-copy" data-cmd="${esc(text)}">Copy</button></div>`;
+// one step: { title, html, done, later }. The film on the stage plays the scene with the same number.
+const obStepList = (items) => `<ol class="ob-steps">${items.map((s, i) => `<li data-scene="${i + 1}"${s.done || s.later ? ` class="${s.done ? 'done' : 'later'}"` : ''}>
+      <span class="ob-num" aria-hidden="true">${s.done ? ico('check') : i + 1}</span>
+      <div class="ob-st"><b>${s.title}${s.done ? '<span class="sr">, done</span>' : ''}</b>${s.html || ''}</div></li>`).join('')}</ol>`;
+const obListening = (what) => (OB.w.watching === what ? `<span class="ob-listen">${obPill('wait', 'Watching for it')}</span>` : '');
+
+function obWireCopy(body, what) {
+  const b = $('#ob-copy', body);
+  if (!b) return;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.cmd); } catch { return toast('Could not copy. Select the command and copy it yourself.', true); }
+    obWatch(what);
+    const now = $('#ob-copy'); // the step was drawn again
+    if (!now) return;
+    now.textContent = 'Copied';
+    setTimeout(() => { if (now.isConnected) now.textContent = 'Copy'; }, 2000);
+  };
+}
+function obWatch(what) {
+  const w = OB.w, running = !!w.watching;
+  w.watchEnd = Date.now() + OB_WATCH_FOR;
+  if (w.watching !== what) { w.watching = what; obUpdate(); }
+  if (running) return;
+  const turn = async () => {
+    if (!obAlive(w) || !w.watching) return;
+    if (Date.now() > w.watchEnd) { w.watching = ''; return setupProviders(); }
+    await obLook(w);
+    if (obAlive(w) && w.watching) setTimeout(turn, OB_WATCH_EVERY);
+  };
+  setTimeout(turn, OB_WATCH_EVERY);
+}
+function obUnwatch() { Object.assign(OB.w, { watching: '', missed: false }); }
+// Looks again without a word: only an answer that changes something is seen.
+const obQuiet = (w) => w.quiet > Date.now();
+async function obLook(w = OB.w) {
+  const step = OB.offline || $('#ob').classList.contains('intro') ? '' : obStep().id;
+  if (w.saving || w.claudeBusy || w.geminiBusy || obQuiet(w)) return;
+  if (step === 'claude' ? obClaudeOn() || S.claude?.checking || !S.claude?.checked || S.claude.verifying : step !== 'gemini' || !S.gemini?.checked || (S.gemini.installed && S.gemini.supported)) return;
+  w.quiet = Date.now() + 25000; // longer than the server's own time limit for the check
+  try { if (step === 'claude') S.claude = await api('POST', '/api/claude/check'); else S.gemini = await api('POST', '/api/gemini/check'); } catch {} // the next look, or Check again, says it
+  w.quiet = Date.now() + 1000; // its events may come after the answer
+  if (!obAlive(w)) return;
+  if ((step === 'claude' && obClaudeOn()) || (step === 'gemini' && S.gemini?.installed && S.gemini.supported)) Object.assign(w, { watching: '', missed: false });
+  setupProviders();
+}
+addEventListener('focus', () => { if (setupShowing() && !OB.leaving) obLook(); });
+
+// Step 2 with nothing connected yet: the two ways in, one at a time.
+function claudeHowTo(w, { title, lead, error, typed, before, gemini }) {
+  const key = obHowKey(w);
+  const tab = (id, text, on) => `<button type="button" role="tab" id="ob-how-${id}" data-how="${id}" aria-selected="${on}" aria-controls="ob-how" tabindex="${on ? 0 : -1}"${on ? ' class="on"' : ''}>${text}</button>`;
+  const steps = key ? obStepList([
+    { title: 'Open the Claude Console', html: `<small>Sign in there, or make an account. The key page opens in your browser.</small><a class="btn sm" id="ob-key-get" href="${CLAUDE_KEYS_URL}" target="_blank" rel="noopener noreferrer">${ico('external')}Open API keys</a>` },
+    { title: 'Create a key and copy it', html: '<small id="ob-key-help">Billed per use to your Anthropic account, not to a Claude plan. Set a spend limit: a session’s commands can read the key.</small>' },
+    { title: '<span id="ob-key-label">Paste it here</span>', html: `<input type="password" class="ob-key" id="ob-key" placeholder="Paste your API key" aria-labelledby="ob-key-label" aria-describedby="ob-key-help${w.keyError ? ' ob-key-error' : ''}" autocomplete="off" spellcheck="false">${obNote(w.keyError, 'ob-key-error')}` },
+  ]) : obStepList([
+    { title: 'Open PowerShell', html: '<small>Press the Windows key, type <b>powershell</b>, press Enter.</small>' },
+    { title: 'Paste this and press Enter', html: obCmd(obLoginCmd()) },
+    { title: 'Sign in in your browser', html: '<small>It is Claude Code’s own sign-in, from Anthropic. Luma never sees your password.</small>' },
+    { title: 'Come back here', html: `<small>${w.missed ? 'Still no login on this computer. Finish the sign-in in the browser, then check again.' : 'Luma looks by itself when you return to this window.'}</small>${obListening('claude')}` },
+  ]);
+  return {
+    title, lead, error: w.keyError || error,
+    body: `${before}<div class="ob-how-row"><div class="seg ob-how-tabs" role="tablist" aria-label="How to connect Claude"><span class="thumb"></span>${tab('plan', 'Claude plan', !key)}${tab('key', 'API key', key)}</div>
+        <small>${key ? 'Pay per use, no plan needed.' : 'Pro, Max, Ultra, Team or Enterprise. The free plan does not include Claude Code.'}</small></div>
+      <div id="ob-how" role="tabpanel" aria-labelledby="ob-how-${key ? 'key' : 'plan'}">${steps}</div>`,
+    act: key ? { ...gemini, go: 'Connect Claude', run: () => obClaudeConnect(), ...(!typed && { off: true, why: 'Paste a key first.' }) }
+      : { ...gemini, go: error ? 'Try again' : 'Check again', run: () => obClaudeCheck() },
+  };
+}
+function obWireHow(body) {
+  const seg = $('.ob-how-tabs', body), w = OB.w;
+  if (!seg) return;
+  const tabs = $$('button', seg), on = tabs.find((b) => b.classList.contains('on')), was = w.howShown;
+  const from = was && was !== on.dataset.how && tabs.find((b) => b.dataset.how === was);
+  if (from) { on.classList.remove('on'); from.classList.add('on'); segThumb(seg); seg.offsetWidth; from.classList.remove('on'); on.classList.add('on'); } // drawn new: the thumb starts where it was
+  segThumb(seg);
+  document.fonts?.ready.then(() => segThumb(seg));
+  w.howShown = on.dataset.how;
+  const pick = (b) => { if (b.dataset.how === w.howShown) return; w.how = b.dataset.how; b.focus({ preventScroll: true }); obUpdate(); };
+  for (const b of tabs) {
+    b.onclick = () => pick(b);
+    b.onkeydown = (ev) => { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); pick(tabs.find((x) => x !== b)); } };
+  }
 }
 
 // Every state of Claude. settings: the section's head has the mark and the pill, the row says what the step's heading
@@ -128,7 +223,7 @@ function claudeView(w, { settings = false } = {}) {
       act: { go: 'Checking', off: true, why: 'This takes a few seconds.' },
     };
   }
-  if (!w.claudeError && (!c.checked || c.checking || w.claudeBusy === 'check')) {
+  if (!w.claudeError && (!c.checked || (c.checking && !obQuiet(w)) || w.claudeBusy === 'check')) {
     return {
       title: 'Looking for Claude', lead: 'Luma uses a Claude Code login that is already on this computer.', pill: wait,
       body: row('Claude Code login', 'Looking on this computer.', { pill: wait, buttons: settings ? check(true) : '' })
@@ -167,18 +262,12 @@ function claudeView(w, { settings = false } = {}) {
   const failed = !!error && !c.hasKey;
   const title = w.keyError
     ? (/\((401|403)\)/.test(w.keyError) ? 'Claude did not accept that key' : 'The key was not saved')
-    : failed ? 'Claude could not be checked' : 'Claude is not connected';
+    : failed ? 'Claude could not be checked' : settings ? 'Claude is not connected' : 'Connect Claude';
+  if (!settings) return claudeHowTo(w, { title, lead: 'Two ways in. Pick the one you have, you do this once.', error, typed, before: savedKey + obNote(error), gemini });
   const small = failed ? 'No answer from this computer.' : error ? 'No working connection on this computer.' : 'None found. If you use Claude Code, sign in there, then check again.';
-  const pill = error ? ['err', 'Failed'] : ['off', 'Not connected'];
-  // in setup, when Try again is the primary, the row only says what happened
-  const right = !settings && error && !typed ? { pill } : { buttons: check() };
-  const name = !error || failed ? 'Claude Code login' : settings ? 'Claude is not connected' : 'Claude';
   return {
-    title, lead, error: w.keyError || error, pill,
-    body: row(name, small, right) + savedKey + obNote(error) + keyField(false),
-    act: typed ? { ...gemini, go: 'Connect Claude', run: () => obClaudeConnect() }
-      : error ? { ...gemini, go: 'Try again', run: () => obClaudeCheck() }
-        : { ...gemini, go: 'Connect Claude', off: true, why: 'Paste a key or use Antigravity. One must be connected.' },
+    title, lead, error: w.keyError || error, pill: error ? ['err', 'Failed'] : ['off', 'Not connected'],
+    body: row(!error || failed ? 'Claude Code login' : 'Claude is not connected', small, { buttons: check() }) + savedKey + obNote(error) + keyField(false),
   };
 }
 const obClaude = () => claudeView(OB.w);
@@ -205,9 +294,10 @@ function obWireClaude(body) {
     typedNow: (had) => { if (had !== !!OB.w.key.trim()) obUpdate(); }, // the primary and the row change with the first character only
     enter: () => $('#ob .ob-go').click(),
   });
+  obWireHow(body); obWireCopy(body, 'claude'); obFilmWire(body);
 }
 function obEnterClaude() {
-  if (!S.claude?.checked || S.claude.checking) obClaudeCheck(); // the answer may have come before this page was listening
+  if (!S.claude?.checked || S.claude.checking) obClaudeCheck(claudeInSetup(), { asked: false }); // the answer may have come before this page was listening
 }
 
 // ---- Settings > Claude
@@ -216,13 +306,11 @@ function claudeSectionNow() {
   return {
     said: [v.title, v.error].filter(Boolean).join('. '),
     html: `<div class="dh"><span>${providerMark('claude')}Claude</span><span class="dh-r">${obPill(...v.pill)}</span></div>
-      <p class="set-note">Run sessions on Claude with the Claude Code login on this computer, or with an API key.</p>
       ${v.body}`,
   };
 }
-function claudeSection() {
-  return `<section class="set-sec set-claude" id="set-claude"><div class="cl-in">${claudeSectionNow().html}</div><p class="sr cl-say" role="status"></p></section>`;
-}
+// what opens under the stage of Settings > Providers for Claude
+const claudeSection = () => `<section class="set-sec set-claude" id="set-claude" hidden><div class="cl-in"></div><p class="sr cl-say" role="status"></p></section>`;
 function wireClaudeBox(box) {
   const at = claudeInSettings();
   wireClaudeRows(box, at, {
@@ -235,7 +323,7 @@ function wireClaudeSection() {
   const root = $('#set-claude');
   if (!root) return;
   const box = $('.cl-in', root), at = claudeInSettings(), now = claudeSectionNow();
-  box._html = now.html; box._said = now.said;
+  box.innerHTML = now.html; box._html = now.html; box._said = now.said;
   wireClaudeBox(box);
   if (!S.claude.checked && !at.w.asked) { at.w.asked = true; obClaudeCheck(at); } // as step 2 does
 }
@@ -256,6 +344,7 @@ function paintClaudeSection({ acted = false } = {}) {
     ['#ob-key-cancel', '#ob-key', '#ob-check'].map((s) => $(s, box)).find(Boolean)?.focus({ preventScroll: true });
   }
   if (box._said !== now.said) { $('.cl-say', root).textContent = now.said; box._said = now.said; }
+  provPaint(); // Claude's place on the stage
 }
 
 // ---- step 3: Gemini
@@ -275,6 +364,7 @@ async function obGeminiPost(what, body) {
 }
 const obGeminiWaiting = () => !!S.gemini?.connecting || OB.w.geminiBusy === 'connect';
 function obLeaveGemini() {
+  obUnwatch();
   if (obGeminiWaiting()) api('POST', '/api/gemini/cancel', {}).catch(() => {});
 }
 
@@ -287,11 +377,21 @@ function obGemini() {
   const lead = need ? 'Claude is not connected, so Luma needs Antigravity.' : 'Claude is connected, so you can skip this.';
   const cli = (tone, label, again = '') => geminiCliRow(g, `<span class="sr-r">${obPill(tone, label)}${again}</span>`);
   const error = w.geminiError || g.error || '';
+  // the three steps, whatever is done of them
+  const version = `<small>Version ${esc(g.version)} is installed.</small>`;
+  const steps = (at) => obStepList([
+    { title: g.installed && !g.supported ? 'Update the Antigravity CLI' : 'Install the Antigravity CLI', done: at > 1,
+      html: at > 1 ? version : `<small>${g.installed ? `Version ${esc(g.version || 'unknown')} is too old, Luma needs 1.5 or newer.` : 'Open PowerShell (Windows key, type <b>powershell</b>, Enter).'} Paste this and press Enter. It is Google’s own ${geminiLink('https://antigravity.google/docs/getting-started/', 'install command')}.</small>${obCmd(OB_AGY_INSTALL)}${obListening('gemini')}` },
+    { title: 'Read this and tick the box', done: at > 2, later: at < 2, html: at === 2 ? geminiRiskBox() : at < 2 ? '<small>A short warning about Google’s rules.</small>' : '' },
+    { title: 'Sign in with Google', later: at < 2,
+      html: at > 2 ? '<small>If a browser window opened, finish signing in there.</small><button type="button" class="btn sm" id="gm-cancel">Cancel</button>'
+        : `<small>${at < 2 ? 'Your own Google account, in your browser.' : `Press Connect Antigravity, and your browser opens. ${esc(GEMINI_SIGN_IN)}`}</small>` },
+  ]);
 
   if (waiting) {
     return {
       title: 'Waiting for Google', lead,
-      body: cli('wait', 'Connecting') + geminiAccountRow({ ...g, connecting: true }),
+      body: steps(3),
       act: { ...skip, go: 'Continue', off: true, why: 'Finish in the browser first.' },
     };
   }
@@ -310,10 +410,9 @@ function obGemini() {
   }
 
   if (!ready) {
-    const [tone, label] = g.installed ? ['err', 'Too old'] : geminiState(g);
     return {
-      title: g.installed ? 'Antigravity CLI is too old' : 'Antigravity CLI is not installed', lead: `Antigravity needs it. ${lead}`, error,
-      body: cli(tone, label) + (g.connected ? geminiAccountRow(g) : '') + obNote(error),
+      title: g.installed ? 'Antigravity CLI is too old' : need ? 'Connect Antigravity to continue' : 'Antigravity is optional', lead, error,
+      body: steps(1) + (g.connected ? geminiAccountRow(g) : '') + obNote(error),
       act: { ...skip, ...check, why: need ? 'Go back to Claude, or fix this. One must be connected.' : '' },
     };
   }
@@ -324,13 +423,11 @@ function obGemini() {
       act: { go: 'Continue' },
     };
   }
-  const [tone, label] = geminiState(g);
   return {
     title: error ? 'Antigravity did not connect' : need ? 'Connect Antigravity to continue' : 'Antigravity is optional',
     lead,
     error,
-    body: cli(tone, label, '<button type="button" class="btn sm" id="gm-check">Check again</button>')
-      + geminiRiskBox() + `<p class="set-note ob-more">${esc(GEMINI_SIGN_IN)}</p>` + obNote(error),
+    body: steps(2) + obNote(error),
     act: {
       ...skip,
       go: error ? 'Try again' : 'Connect Antigravity',
@@ -342,6 +439,7 @@ function obGemini() {
 }
 function obWireGemini(body) {
   wireGeminiRows(body, { post: obGeminiPost, accepted: () => obUpdate() });
+  obWireCopy(body, 'gemini'); obFilmWire(body);
 }
 function obEnterGemini() {
   if (!S.gemini?.checked) obGeminiPost('check');

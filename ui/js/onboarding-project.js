@@ -92,8 +92,8 @@ async function obFinish() {
     const out = await api('POST', '/api/onboarding/finish', body);
     if (!obAlive(w)) return;
     Object.assign(S, out);
-    if (d.rerun) return setupSavedAgain(body);
-    return setupFinished();
+    if (d.rerun && !Object.keys(body).length) return setupSavedAgain(body); // nothing was picked again: nothing to celebrate
+    return obFinale(() => { if (!obAlive(w)) return; if (d.rerun) setupSavedAgain(body); else setupFinished({ here: true }); });
   } catch (e) { w.saveError = obError(e); }
   w.saving = false;
   if (!obAlive(w)) return;

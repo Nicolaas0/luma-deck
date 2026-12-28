@@ -224,7 +224,7 @@ function teamEditor() {
         <div class="seat-act">${lead ? '' : `<button type="button" class="btn icon quiet sm" data-lead title="Make ${esc(n.name)} the lead" aria-label="Make ${esc(n.name)} the lead">${ico('crown')}</button><button type="button" class="btn icon quiet sm" data-out title="Move ${esc(n.name)} to the bench" aria-label="Move ${esc(n.name)} to the bench">${ico('x')}</button>`}</div>
       </div>
       <div class="mchips${S.gemini ? ' six' : ''}" role="group" aria-label="Model for ${esc(n.name)} on this team">${chips}</div>
-      ${variant}${onGemini ? '<p class="help seat-note">Gemini works without subagents. Cap this team in tokens: a money budget cannot cap Gemini.</p>' : `
+      ${variant}${onGemini ? '<p class="help seat-note">Antigravity works without subagents. Cap this team in tokens: a money budget cannot cap Antigravity.</p>' : `
       <details class="seat-more" data-open="${esc(openKey)}"${SEAT_OPEN.has(openKey) ? ' open' : ''}><summary>${ico('chevron')}<span class="sm-sum"><b>Workers</b> ${esc(priceOf(cur.subagentModel).label)}<i></i><b>Thinker</b> ${esc(priceOf(cur.deepSubagentModel).label)}<i></i><b>Effort</b> ${esc(cur.effort || 'default')}</span></summary>
         <div class="grid3">
           <div><label>Worker</label>${sel('subagentModel', aliases, `Own · ${own.subagentModel || 'sonnet'}`)}</div>

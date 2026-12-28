@@ -52,7 +52,7 @@ function homeComposer(home) {
         <div class="hm-menu pj" id="hm-pmenu" hidden></div>
       </div>
     </form>`;
-  const col = $('.hm-col', home), form = $('#ns', home), box = $('#ns-box', home), ta = $('#ns-task', home), chip = $('#hm-who', home);
+  const form = $('#ns', home), box = $('#ns-box', home), ta = $('#ns-task', home), chip = $('#hm-who', home);
   const menu = $('#hm-menu', home), strip = $('#hm-team', home), start = $('#ns-start', home), cwdSel = $('#ns-cwd', home);
   const pchip = $('#hm-pj', home), pmenu = $('#hm-pmenu', home);
   const nk = (id) => S.nakama.find((n) => n.id === id), tm = (id) => S.teams.find((t) => t.id === id);
@@ -62,7 +62,8 @@ function homeComposer(home) {
   const budgetText = (t) => (budgetCap(t) ? `budget ${budgetLabel(t)}` : 'no budget');
   // The menus open upward from the composer at the bottom: the list gets the room between the home's top and the box, less the
   // menu head (44), the 6 px gap and a margin (24). 160 to 360.
-  const menuRoom = () => Math.max(160, Math.min(360, box.getBoundingClientRect().top - home.getBoundingClientRect().top - 44 - 6 - 24));
+  // On a narrow window the home does not clip (style.css, .hm-form): there the room runs up to the title bar.
+  const menuRoom = () => Math.max(160, Math.min(360, box.getBoundingClientRect().top - (getComputedStyle(home).overflowY === 'visible' ? $('#titlebar').getBoundingClientRect().bottom : home.getBoundingClientRect().top) - 44 - 6 - 24));
 
   // ---- Claude or Gemini, the model and effort
   const mrow = $('#hm-model', home), msel = $('#ns-model', home), ewrap = $('#ns-effort-wrap', home), esel = $('#ns-effort', home), mnote = $('#ns-model-note', home);
@@ -122,6 +123,11 @@ function homeComposer(home) {
   msel.onchange = () => { own = msel.value === modelSubject()?.base ? '' : msel.value; paintComposer(); };
   esel.onchange = () => { const base = modelSubject()?.effort || ''; ownEffort = esel.value === base ? '' : esel.value; paintComposer(); };
 
+  // Start waits for a brief (and, for work, somebody to run it), as Send does in a session. A start on its way keeps it off.
+  function paintStart() {
+    if (start.classList.contains('busy')) return;
+    start.disabled = !ta.value.trim() || (!ask && ((mode === 'team' ? !tm(team) : !nk(pick)) || (!!S.gemini && !modelReady())));
+  }
   // the chip, the team strip, the placeholder and Start for what is picked
   function paintComposer() {
     paintModel(); // first: it decides the model the chip shows
@@ -129,7 +135,7 @@ function homeComposer(home) {
     if (ask) {
       strip.hidden = true; strip.innerHTML = ''; mrow.hidden = true; mnote.hidden = true;
       ta.placeholder = 'Ask Luma, or think out loud. The answer starts in a few seconds. Type @ for a file or image.';
-      start.disabled = false;
+      paintStart();
       start.title = 'Ask Luma (Enter, Shift+Enter for a new line). A quick chat, no inbox.';
       start.setAttribute('aria-label', 'Ask Luma');
       return;
@@ -154,7 +160,7 @@ function homeComposer(home) {
       ta.placeholder = n ? `What should ${n.name} work on? Type @ for a file or image, / for a template.` : 'Add an aura in Crew first. Type @ for a file, / for a template.';
     }
     chip.setAttribute('aria-label', `Run by: ${chip.title}`);
-    start.disabled = (mode === 'team' ? !t : !nk(pick)) || (!!S.gemini && !modelReady());
+    paintStart();
   }
 
   // ---- Kerja | Tanya: the switch at the head of the bar, and what each mode shows
@@ -178,7 +184,7 @@ function homeComposer(home) {
   function setAsk(on, focus = true) {
     if (ask === on) return;
     ask = on; PREF.homeAsk = on; savePref();
-    closeMenu(); pCloseMenu(); paintComposer(); paintPeeks();
+    closeMenu(); pCloseMenu(); paintComposer();
     if (focus) ta.focus();
   }
   modeSeg.addEventListener('click', (e) => { const b = e.target.closest('button[data-ask]'); if (b) setAsk(b.dataset.ask === '1'); });
@@ -188,29 +194,6 @@ function homeComposer(home) {
   });
   document.fonts?.ready.then(() => segThumb(modeSeg)); // built at boot, maybe before the web font: measure again
   new ResizeObserver(() => segThumb(modeSeg)).observe(modeSeg); // shelved at boot (no width): measure when it shows
-
-  // ---- the picked one's face (or the lead's) top right of the column; narrow: on the composer's top edge.
-  // No speech bubble since the T3 look (design/t3-theme-2026-12-16): the face alone.
-  const narrow = () => col.clientWidth < 860;
-  function cast() {
-    if (mode === 'team') {
-      const t = tm(team), seats = t ? teamSeats(t) : [], lead = seats.find((x) => x.lead)?.n || seats[0]?.n;
-      return lead ? { main: lead, lead: true } : null;
-    }
-    const n = nk(pick);
-    return n ? { main: n } : null;
-  }
-  function paintPeeks() {
-    $$('.hm-peek', home).forEach((e) => e.remove());
-    if (!col.clientWidth) return; // shelved: the observer paints them again when the home is back
-    if (ask) return; // Tanya: no nakama's face; Luma's sits in its chip
-    const c = cast(), small = narrow(), add = (cls, html, host) => { const e = document.createElement('div'); e.className = `hm-peek ${cls}`; e.innerHTML = html; host.appendChild(e); return e; };
-    if (!c) { add(`pk-r${small ? ' on-box' : ''}`, '<span class="pk-empty"></span>', small ? box : col).title = 'No aura yet'; return; }
-    add(`pk-r${small ? ' on-box' : ''}`, (c.lead ? `<span class="ns-crown">${ico('crown')}</span>` : '') + nsFace(c.main, small ? 44 : 56), small ? box : col);
-  }
-  const wave = () => paintPeeks(); // on a pick: the face comes in again
-  let wasNarrow = null;
-  new ResizeObserver(() => { if (!col.clientWidth || narrow() === wasNarrow) return; wasNarrow = narrow(); paintPeeks(); }).observe(col);
 
   // ---- the roster menu: listbox + preview, roving tabindex; Enter or Space picks, Esc goes back to the chip
   const options = () => $$('[role=option]', menu);
@@ -266,7 +249,7 @@ function homeComposer(home) {
   function closeMenu(back) { if (menu.hidden) return; menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); if (back) chip.focus(); }
   function choose(id) {
     mode = menuMode; if (mode === 'team') team = id; else pick = id;
-    closeMenu(); paintComposer(); wave(); ta.focus();
+    closeMenu(); paintComposer(); ta.focus();
   }
   chip.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu(true)));
   chip.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && menu.hidden) { e.preventDefault(); openMenu(); } });
@@ -363,7 +346,7 @@ function homeComposer(home) {
   $('#ns-attach', home).onclick = () => tray.pick();
   const at = atMenu(ta, () => [...projectFileOptions(pickedProj()), ...tray.options(), ...sessionOptions()]);
   // / opens the templates, Tab jumps between [[slots]]; a typed /name also switches: /gerry an aura, /<team> a team, /<project> a project
-  const runBy = (m, id) => { mode = m; if (m === 'team') team = id; else pick = id; setAsk(false, false); closeMenu(); pCloseMenu(); paintComposer(); wave(); };
+  const runBy = (m, id) => { mode = m; if (m === 'team') team = id; else pick = id; setAsk(false, false); closeMenu(); pCloseMenu(); paintComposer(); };
   const cmd = commandBox(ta, () => [
     ...S.nakama.map((n) => { const c = S.classes.find((x) => x.id === n.classId);
       return { group: 'Aura', name: slashSlug(n.name), title: n.name, hint: `Run by ${n.name}${c ? ` · ${c.name}` : ''}`, face: face(n), run: () => runBy('nakama', n.id) }; }),
@@ -371,13 +354,14 @@ function homeComposer(home) {
     ...(S.projectsOff ? [] : S.projects).map((p) => ({ group: 'Project', name: slashSlug(p.name), title: p.name, hint: `Project ${p.name}${p.cwd ? ` · ${cwdLabel(p.cwd)}` : ''}`, face: projLogo(p, 20), run: () => { pCloseMenu(); closeMenu(); pickProject(p.id); } })),
   ].filter((x) => x.name));
   enterSends(ta, form);
+  ta.addEventListener('input', paintStart);
   $('#ns-folder', home).onclick = (ev) => openExplorer({ start: cwdSel.dataset.cur || cwd, tray, back: ev.currentTarget });
   paintFolderSelect(cwdSel, cwd);
   document.fonts?.ready.then(() => fitSelect(cwdSel)); // the home is built at boot, maybe before the web font: measure again
   cwdSel.onchange = () => chooseFolder(cwdSel);
   // fromChat: the brief was written from a chat (Jadikan tugas, prefill with task); the session started from it names the chat
   let fromChat = null;
-  const reset =() => { at.close(); cmd.close(); ta.value = ''; tray.clear(); hl.paint(); fromChat = null; askTools = { ...ASK_DEFAULT }; paintAskTools(); };
+  const reset =() => { at.close(); cmd.close(); ta.value = ''; tray.clear(); hl.paint(); paintStart(); fromChat = null; askTools = { ...ASK_DEFAULT }; paintAskTools(); };
   $('#ns-clear', home).onclick = async () => { if (await leaveBrief()) { reset(); ta.focus(); } };
   form.onsubmit = async (ev) => {
     ev.preventDefault();
@@ -402,9 +386,7 @@ function homeComposer(home) {
       const remember = {}; if (mode !== S.settings.lastRunBy) remember.lastRunBy = mode; if (body.cwd && body.cwd !== S.settings.defaultCwd) remember.defaultCwd = body.cwd; if (body.nakamaId && body.nakamaId !== S.settings.lastNakamaId) remember.lastNakamaId = body.nakamaId; if (body.teamId && body.teamId !== S.settings.lastTeamId) remember.lastTeamId = body.teamId;
       if (body.projectId && body.projectId !== S.settings.lastProjectId) remember.lastProjectId = body.projectId;
       if (Object.keys(remember).length) api('PUT', '/api/settings', remember).catch(() => {});
-      own = ''; ownEffort = ''; // picked for that session only
-      reset(); busy(start, false); paintComposer();
-      upsert(S.sessions, s); selectSession(s.id);
+      await openStarted(s, () => { own = ''; ownEffort = ''; reset(); busy(start, false); paintComposer(); }); // the model was picked for that session only
     } catch (e) { toast(e.message, true); busy(start, false); paintComposer(); }
   };
   // Tanya: a chat with Luma (server createChat). It opens at once; the answer streams into it (ui/js/chat.js).
@@ -417,8 +399,7 @@ function homeComposer(home) {
     try {
       const s = await api('POST', '/api/chats', { ...body, ...Object.fromEntries(ASK_TOOLS.filter(({ k }) => askTools[k]).map(({ k }) => [k, true])) });
       if (body.projectId && body.projectId !== S.settings.lastProjectId) api('PUT', '/api/settings', { lastProjectId: body.projectId }).catch(() => {});
-      reset(); busy(start, false); paintComposer();
-      upsert(S.sessions, s); selectSession(s.id);
+      await openStarted(s, () => { reset(); busy(start, false); paintComposer(); });
     } catch (e) {
       toast(/not found/i.test(e.message) ? 'Restart the Luma server once to use Tanya.' : e.message, true);
       busy(start, false); paintComposer();
@@ -437,7 +418,7 @@ function homeComposer(home) {
         setAsk(false, false);
         if (p.cwd) paintFolderSelect(cwdSel, p.cwd);
         if (pj) pickProject(pj.id, false);
-        closeMenu(); pCloseMenu(); paintComposer(); wave();
+        closeMenu(); pCloseMenu(); paintComposer();
         ta.dispatchEvent(new Event('input')); // the box grows to the brief, the pills are drawn
         ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
         return;
@@ -446,7 +427,7 @@ function homeComposer(home) {
       if (p.teamId || p.nakamaId) setAsk(false, false); // Start from Crew or Teams is work
       if (p.cwd) paintFolderSelect(cwdSel, p.cwd);
       if (pj) pickProject(pj.id, false);
-      closeMenu(); pCloseMenu(); paintComposer(); wave();
+      closeMenu(); pCloseMenu(); paintComposer();
     },
     // the folder changed (setFolder): the chip follows a folder that belongs to another project; a folder in no project, or
     // one whose project has the same folder as the picked one, leaves it alone
@@ -456,7 +437,7 @@ function homeComposer(home) {
       proj = p.id; paintProj(); hl.paint();
       if (!pmenu.hidden) pPaintMenu();
     },
-    // the crew, the teams or the projects changed (SSE): repaint the chips, the face and an open menu; a pick that is gone falls back
+    // the crew, the teams or the projects changed (SSE): repaint the chips and an open menu; a pick that is gone falls back
     sync() {
       const pk = JSON.stringify([S.projectsOff, S.projects.map((p) => [p.id, p.name, p.color, p.cwd, p.logo?.kind, p.logo?.at, (p.files || []).map((f) => f.handle).join()])]);
       if (pk !== projKey) {
@@ -470,7 +451,6 @@ function homeComposer(home) {
       if (!tm(team)) team = teamGroups()[0]?.teams[0]?.id || null;
       if (mode === 'team' && !tm(team)) mode = 'nakama';
       paintComposer();
-      if (col.clientWidth) paintPeeks(); else wasNarrow = null; // shelved: the observer repaints them when the home is back
       if (!menu.hidden) paintMenu();
     },
   };

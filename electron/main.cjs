@@ -86,6 +86,7 @@ function startServer(restarted) {
     if (server === child) server = null;
     if (quitting) return;
     if (code === 75) { server = startServer(true); return; } // Restart button on a hand-in: the page waits for the new one
+    if (code === 76) { quitting = true; saveState(); return app.exit(0); } // an update: launcher/apply-update.cjs waits for this window to be gone, then opens the new version
     if (code) dialog.showErrorBox('Luma', `The server stopped (exit code ${code}). Details are in data\\server.log.`);
   });
   return child;

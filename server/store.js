@@ -31,6 +31,20 @@ const SMALL_FILES = new Set(['classes', 'nakama', 'teams', 'settings', 'projects
 // so the rest of the server does not notice; the browser gets the light form.
 const COLD = ['task', 'config', 'lastResult'];
 export const lean = (s) => { const out = { ...s }; for (const k of COLD) delete out[k]; return out; };
+// Decided reviews (26 Dec 2026): 85% of what a page load fetched was the text of hand-ins decided long ago. The page gets them light,
+// marked `cold`, and asks for the rest when one is opened (ui/js/inbox.js reviewWarm). What still waits always goes whole.
+const REVIEW_COLD = ['summary', 'changes', 'verification', 'visuals', 'questions', 'stats', 'input'];
+// The summary's shape without its text: the lines that may be a label, and a dot for every point and sentence. Enough for the
+// page to count the risks in a row (ui/js/inbox-review.js badCounts, which keeps the rules).
+const summaryOutline = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('```'))
+  .map((l) => (/^([-*+]|\d+[.)])\s+/.test(l) ? '- .' : l.slice(0, 48).includes(':') ? l.slice(0, 60) : '.')).join('\n');
+export const leanReview = (r) => {
+  if (r.status === 'pending') return r;
+  const out = { ...r, cold: true };
+  for (const k of REVIEW_COLD) delete out[k];
+  if (r.type !== 'permission') out.outline = summaryOutline(r.summary);
+  return out;
+};
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const busy = (e) => e && (e.code === 'EPERM' || e.code === 'EBUSY');
 

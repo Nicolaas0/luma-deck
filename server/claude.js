@@ -56,6 +56,16 @@ export function claudeExe() {
   return process.env.LUMA_CLAUDE ? path.resolve(process.env.LUMA_CLAUDE) : sdkExe();
 }
 
+// The sign-in command setup shows to copy (GET /api/state, meta.claudeLogin). The user runs it in their own terminal: nothing
+// here does. The short name only when a claude program is on the PATH (npm's claude.ps1 is often blocked by Windows), else the
+// one that came with Luma, by its full path, for PowerShell.
+export function loginCommand() {
+  const exe = claudeExe(), win = process.platform === 'win32';
+  const onPath = (process.env.PATH || '').split(path.delimiter).some((dir) => dir && fs.existsSync(path.join(dir, win ? 'claude.exe' : 'claude')));
+  if (onPath || !exe || isScript(exe) || !fs.existsSync(exe)) return 'claude auth login';
+  return win ? `& '${exe.replace(/'/g, "''")}' auth login` : `'${exe.replace(/'/g, "'\\''")}' auth login`;
+}
+
 // Under the desktop app process.execPath is Electron: a .js stand-in then needs this to run as Node.
 const asNode = (env) => (process.versions.electron ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env);
 

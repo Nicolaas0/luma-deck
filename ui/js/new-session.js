@@ -1,7 +1,7 @@
 // new session form, inline in the detail column
 // The working folder: a <select> (opened by the shared picker) with the folders sessions used, newest
 // first, and Browse… which opens the Windows folder dialog through the server. It sets the folder new
-// sessions start in (settings.defaultCwd), as Settings > General does.
+// sessions start in (settings.defaultCwd), as Settings > Sessions does.
 const BROWSE = '::browse';
 const cwdLabel = (p) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 function recentFolders(current) {
@@ -68,6 +68,46 @@ function homeToShelf() {
   let shelf = $('#home-shelf');
   if (!shelf) { shelf = document.createElement('div'); shelf.id = 'home-shelf'; shelf.hidden = true; document.body.appendChild(shelf); }
   shelf.appendChild(home);
+}
+// Start on the home: the page turns into the session instead of cutting to it (style.css section 16b). The box glides into the
+// session's message box, the brief lifts out of it to its place at the top of the log, the rest of the home fades and the session
+// comes in around them. clear() empties the home's composer; it runs once the old page is captured, so the brief is still there to move.
+async function openStarted(s, clear) {
+  upsert(S.sessions, s);
+  const go = () => { clear(); selectSession(s.id); };
+  if (!$('#session-detail #ns-box') || S.view !== 'sessions' || reduced() || !document.startViewTransition) return go();
+  // The log first, so the session is drawn whole and not as an outline that is swapped a moment later.
+  // Usually the events brought it already; a server busy starting Claude gets a second.
+  if (!S.logs[s.id]?.some((e) => e.kind === 'user')) {
+    const read = api('GET', `/api/sessions/${s.id}/log`).then((log) => { if (log.length >= (S.logs[s.id]?.length || 0)) S.logs[s.id] = log; }).catch(() => {});
+    await Promise.race([read, new Promise((r) => setTimeout(r, 1000))]);
+  }
+  const root = document.documentElement, from = $('#ns-task').closest('.hl-wrap') || $('#ns-task'), was = briefSpot($('#ns-task'));
+  let to = null;
+  from.style.viewTransitionName = 'ses-brief'; root.classList.add('ses-enter');
+  const vt = document.startViewTransition(() => {
+    from.style.viewTransitionName = '';
+    go();
+    $('#sd-head')?.classList.remove('enter'); // the head comes in with the page, not once more on its own
+    const log = $('#log')?.getBoundingClientRect(), el = $('#log .cbub') || $('#log .you .ybody'), at = el?.getBoundingClientRect();
+    if (!at || at.top < log.top || at.bottom > log.bottom) return; // a brief taller than the log just fades in with it
+    to = el; to.style.viewTransitionName = 'ses-brief';
+    // both drawings of the brief keep their first letter on the same spot, at the same size, all the way up
+    const now = briefSpot(to), k = was.size / now.size;
+    root.style.setProperty('--sb-new', `translate(${was.x - k * now.x}px, ${was.y - k * now.y}px) scale(${k})`);
+    root.style.setProperty('--sb-old', `translate(${now.x - was.x / k}px, ${now.y - was.y / k}px) scale(${1 / k})`);
+  });
+  vt.ready.catch(() => {}); // skipped (the window is hidden, another transition started): the session is simply there
+  vt.finished.catch(() => {}).then(() => {
+    root.classList.remove('ses-enter'); if (to) to.style.viewTransitionName = '';
+    root.style.removeProperty('--sb-new'); root.style.removeProperty('--sb-old');
+  });
+  await vt.updateCallbackDone;
+}
+// Where the first line of a box's text sits (its left edge, its middle) and how big the text is, at the Chat text size.
+function briefSpot(el) {
+  const c = getComputedStyle(el), t = getComputedStyle($('.ybody', el) || el), z = el.currentCSSZoom || 1;
+  return { x: z * parseFloat(c.paddingLeft), y: z * (parseFloat(c.paddingTop) + parseFloat(t.lineHeight) / 2), size: z * parseFloat(t.fontSize) };
 }
 // ---- the office creatures outside the office: the home's peeking crew, the roster preview. No title field on the home: the server
 // writes one from the brief (server/title.js).

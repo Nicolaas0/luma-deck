@@ -25,18 +25,18 @@ Luma puts them in one window, shows what each one is doing, and brings you every
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-dark.webp">
-  <img src="docs/images/session-light.webp" alt="A session in Luma: the list of sessions, an agent's work step by step, and the plan it follows" width="100%">
+  <img src="docs/images/session-light.webp" alt="A session in Luma: the list of sessions, an agent's work in the middle, and its steps and plan on the right" width="100%">
 </picture>
 
 <br>
 
 ## You decide what lands
 
-Every hand-in puts the answer first, then what changed, what was tested and what is still open. Approve it, ask for changes or reject it. Your answer goes straight back into the session.
+Every hand-in is one page: the answer first, then what to read before you approve, what changed, what was tested and every file with its diff. Approve it, ask for changes or reject it. Your answer goes straight back into the session.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/inbox-dark.webp">
-  <img src="docs/images/inbox-light.webp" alt="The review inbox: a hand-in with what changed, 14 passed tests, one item not done and a question to answer" width="100%">
+  <img src="docs/images/inbox-light.webp" alt="The review inbox: what waits for you and what you approved on the left, a hand-in with one item not done and what changed on the right" width="100%">
 </picture>
 
 <br>
@@ -47,7 +47,7 @@ Every hand-in puts the answer first, then what changed, what was tested and what
 
 ### A crew, not one chat
 
-Planner, builder, reviewer, researcher. Give each a focus, a model and a voice. No code needed.
+Planner, builder, reviewer, researcher. Give each a focus, a model, a voice and knowledge of its own. No code needed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/crew-dark.webp">
@@ -59,11 +59,11 @@ Planner, builder, reviewer, researcher. Give each a focus, a model and a voice. 
 
 ### The whole project on one page
 
-What is running, who works here, the plan, the files and the cost.
+What is running, what waits for you, the plan, the branch, a map of the site and the cost.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.webp">
-  <img src="docs/images/project-light.webp" alt="A project page: sessions at work, the crew, a site map, the plan's progress and recent files" width="100%">
+  <img src="docs/images/project-light.webp" alt="A project page: its newest sessions, and beside them the status, plan, branch, crew, map and cost" width="100%">
 </picture>
 
 </td>
@@ -73,14 +73,46 @@ What is running, who works here, the plan, the files and the cost.
 
 ### Big work in phases
 
-A plan is split into parts. Each part is built and reviewed on its own.
+A plan is split into parts. Each part is built and reviewed on its own, and you see how far it is.
 
 </td>
 <td valign="top">
 
 ### Cost in view
 
-See what each session, agent and project spends, and give a team a budget.
+See what each session, agent and project spends, and give a team a budget. The bar at the bottom shows how much of your plan is used.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Ask before you build
+
+A quick chat with Luma to think out loud. It searches the web, looks at sites, names its sources, and turns the talk into a task when you are ready.
+
+</td>
+<td valign="top">
+
+### See the real page
+
+An HTML file opens live inside Luma, at desktop, tablet or phone width. Show it to others on your Wi-Fi or with a link.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Start from Chrome
+
+Take a screenshot of any page and send it with a brief. Or scan what the eye meets first, try the fixes on the page, then send them.
+
+</td>
+<td valign="top">
+
+### Yours to set up
+
+Ten themes, a logo and accent to pick, sounds, what has to ask first, and a Discord status if you want one.
 
 </td>
 </tr>
@@ -125,20 +157,20 @@ npm run app
 
 ## First steps
 
-1. **Connect Claude.** If Claude Code is already signed in on this computer, Luma finds it. If not, run this in the Luma folder, sign in in the browser, then press **Check again** in Luma:
+1. **Connect Claude.** If Claude Code is already signed in on this computer, Luma finds it. If not, the setup gives you a command to copy and shows each step. Run it in your own terminal and sign in in the browser; Luma notices by itself. The same thing by hand, in the Luma folder:
 
    ```bat
    node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe auth login
    ```
 
    An API key pasted in the setup screen works as well.
-2. **Connect Gemini** if you want it: install the Antigravity CLI first, then connect it in the same setup.
+2. **Connect Gemini** if you want it: the same setup has the install command for the Antigravity CLI and connects it.
 3. **Pick a folder and a team.** Low budget is the cheapest start.
 4. **Write a brief** and press Enter. The result arrives in the review inbox.
 
 ## Good to know
 
-- **Agents can change files and run commands without asking.** Turn on what should ask first in **Settings > Advanced**, and keep your work in Git.
+- **Agents can change files and run commands without asking.** Turn on what should ask first in **Settings > Permissions**, and keep your work in Git.
 - **You pay for the usage** through your own Claude or Google account.
 - **Your data stays in the `data` folder** next to the app, and the app only answers this computer unless you share a page yourself. Prompts and the files an agent reads do go to Claude or Gemini.
 - Luma is a personal project, not a product of Anthropic or Google.
@@ -152,7 +184,13 @@ npm run app
 | The window does not open | Run `npm run web` to use Luma in a browser window. Details are in `data\app.log` and `data\server.log` |
 | Claude is not connected | Run the `auth login` line above, then **Check again** |
 
-**Updating from a zip:** quit Luma from its tray icon, extract the new version into a new folder, copy your `data` folder into it, then do step 3 again there.
+## Updating
+
+When a new version is out, **Update to …** appears at the bottom right of Luma. It downloads while you work, then **Restart to update** swaps it in and opens Luma again. If the new version does not start, the old one comes back. Your `data` folder is not touched.
+
+This works for the zip and for a Git clone on `main`, without signing in to GitHub. When Luma does not open, quit it and run `npm run update` in its folder.
+
+**From 0.1.1 or older,** which have no Update button, once by hand: quit Luma from its tray icon, extract the new version into a new folder, copy your `data` folder into it, then do step 3 again there.
 
 ## More
 

@@ -1,10 +1,10 @@
 // ---- first-run setup: the choices beside a live deck (design/onboarding-2026-11-22/spec.md, direction B) -------------
 // One draft and four steps. The shell (act column, step marker, foot, stage) is drawn once; a step fills it.
 // Step 1 is here, 2 and 3 are in ui/js/onboarding-providers.js, 4 in ui/js/onboarding-project.js.
+// Luma herself, the opening before step 1, the tutorial films and the finale are in ui/js/onboarding-luma.js.
 // A step is one entry in OB_STEPS:
 //   id, name      the marker's "Step n of 4, <name>"
-//   caption       what the stage says this step changes
-//   mark          what wears the lime frame on the stage: 'deck' | 'provider' | 'project'
+//   mark         what wears the lime frame on the stage: 'deck' | 'provider' | 'project'
 //   view(d)       { title, lead, body, error, act }: pure markup from the draft, OB.w and S. error: announced with the title
 //                 act: { go, run, quiet, skip, off, why, hold }: the two buttons at the right of the foot and what they do
 //                 (run: the next step when not given). hold: Back and Close wait too.
@@ -14,13 +14,17 @@
 // obUpdate() draws the current step again in place, obPaintFoot() only its foot, obPaintStage() only the preview.
 const OB_DRAFT = 'ac-setup-draft';
 // What a reload brings back, and nothing else: a key is never in this list.
-const OB_KEPT = ['rerun', 'step', 'name', 'logo', 'accent', 'from', 'was', 'cwd', 'preset'];
+// met: the opening was seen, so a reload does not play it again.
+const OB_KEPT = ['rerun', 'step', 'name', 'logo', 'accent', 'from', 'was', 'cwd', 'preset', 'met'];
 const OB_NAME_MAX = 40;
 const OB_PALETTE_KEYS = ['ac-palette', 'ac-theme', 'ac-last-dark', 'ac-last-light'];
 // d: the draft while setup shows. w: what this window waits for and was told, in memory only (the typed key is in it).
 // live: the colour picker is being dragged. leaving: saved, and the page is on its way to the home.
 const OB = { d: null, w: null, offline: false, live: false, leaving: false };
-const obFresh = () => ({ key: '', cancelled: false, claudeBusy: '', claudeError: '', keyError: '', geminiBusy: '', geminiError: '', picking: false, gone: false, folderError: '', saving: false, saveError: '' });
+// how: the way into Claude that is open ('plan' | 'key'). watching: a command was copied, so this window looks by itself for the
+// sign-in or the install ('claude' | 'gemini'). quiet: such a look is running and must not redraw the step as "Looking".
+// missed: Check again found nothing.
+const obFresh = () => ({ how: '', watching: '', watchEnd: 0, quiet: 0, missed: false, key: '', cancelled: false, claudeBusy: '', claudeError: '', keyError: '', geminiBusy: '', geminiError: '', picking: false, gone: false, folderError: '', saving: false, saveError: '' });
 const obAlive = (w) => !!OB.d && OB.w === w && !OB.leaving;
 const obError = (e) => (e instanceof TypeError ? 'Luma is not answering. Try again.' : e.message);
 const obNote = (text, id = '') => (text ? `<p class="set-note err"${id ? ` id="${id}"` : ''}>${ico('alert')}<span>${esc(text)}</span></p>` : '');
@@ -73,8 +77,11 @@ function openSetup({ rerun }) {
   host.hidden = false;
   host.innerHTML = obShellHtml();
   obWireShell(host);
+  olOpen(host);
   applyBrand();
-  obRender();
+  if (d.met || OB.offline) return obRender();
+  obUpdate(); // step 1 waits behind the opening
+  obIntroOpen(host);
 }
 function resumeSetup() {
   const d = obReadDraft();
@@ -114,13 +121,15 @@ function obEnd() {
   OB.d = null; OB.w = null;
   geminiAccept = false;
   const host = $('#ob');
-  host.hidden = true; host.replaceChildren();
-  document.documentElement.classList.remove('ob-on');
+  olClose();
+  host.hidden = true; host.replaceChildren(); host.className = 'ob';
+  document.documentElement.classList.remove('ob-on', 'ob-dark');
   applyBrand();
 }
 // A first run is saved, here or in another window: the real home is built from what the server now holds.
-function setupFinished() {
-  if (!OB.d || OB.d.rerun || OB.leaving) return;
+// here: this window saved it and has shown its finale; the server's own event about it comes earlier and waits for that.
+function setupFinished({ here = false } = {}) {
+  if (!OB.d || OB.d.rerun || OB.leaving || (OB.w.saving && !here)) return;
   OB.leaving = true;
   OB.w.key = '';
   try { sessionStorage.removeItem(OB_DRAFT); localStorage.removeItem('ac-setup'); } catch {}
@@ -148,7 +157,7 @@ function claudeArrived(c) {
   if (homeShowing()) paintHome(); // the Plan usage card
 }
 function setupProviders() {
-  if (!OB.d || OB.leaving) return;
+  if (!OB.d || OB.leaving || $('#ob .ob-finale')) return;
   if (obStep().id === 'welcome') obPaintStage(); else obUpdate(); // step 1 is never redrawn under the typing
 }
 // the event stream is open: what changed before that
@@ -202,6 +211,7 @@ function obUpdate() {
     if (v.body) step.wire?.(body);
     const again = id && document.getElementById(id);
     if (again) { again.focus({ preventScroll: true }); if (caret) again.setSelectionRange(...caret); }
+    if (!same && !reduced()) body.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
   }
   obPaintFoot(v.act);
   obPaintStage();
@@ -246,7 +256,8 @@ function obShellHtml() {
       </div></div>
       <p class="sr ob-say" role="status"></p>
     </div>
-    <aside class="ob-stage" inert aria-hidden="true"></aside>`;
+    <aside class="ob-stage" inert aria-hidden="true"><p class="ob-line"></p><div class="ob-row"></div><div class="ob-show"></div><div class="ob-strip"></div></aside>
+    ${obIntroHtml()}`;
 }
 function obWireShell(host) {
   $('.ob-close', host).onclick = closeSetup;
@@ -258,9 +269,11 @@ function obWireShell(host) {
     if (act.off) return;
     if (act.run) act.run(); else obGo(OB.d.step + 1);
   };
+  // Luma closes its eyes while the key field has the focus, and says so
+  for (const ev of ['focusin', 'focusout']) $('.ob-col', host).addEventListener(ev, (e) => { if (e.target.id === 'ob-key') requestAnimationFrame(obLumaSync); });
 }
 
-// ---- the live deck: the home's own classes and markup, inert
+// ---- the stage: Luma, and under it the live deck (the home's own classes and markup) or the tutorial film, all inert
 // What the steps have filled in, as the server has it: a provider only once it says connected. What is empty is dashed.
 function obFilled() {
   const providers = [obClaudeOn() && 'claude', obGeminiOn() && 'gemini'].filter(Boolean);
@@ -275,9 +288,20 @@ function obPaintStage() {
   const runs = f.providers.map((id) => `<span class="ob-chip">${providerMark(id)}${esc(PROVIDERS[id])}</span>`).join('') || chip('', 'No provider yet');
   const names = f.providers.map((id) => PROVIDERS[id]).join(' and ');
   const card = (g, title, zero) => `<div class="hm-card">${cardHead(`ob-card-${g}`, g, title)}<div class="hm-zero"><b>${zero}</b></div></div>`;
-  $('#ob .ob-stage').innerHTML = `
-    <div class="ob-cap"><b>Your deck</b><span>${esc(step.caption)}</span></div>
-    <div class="ob-deck${on('deck')}">
+  const stage = $('#ob .ob-stage'), put = (sel, html) => { const el = $(sel, stage); if (el._html !== html) { el.innerHTML = html; el._html = html; } return el; };
+  // beside a provider step Luma stands between the two providers, each with its line; else it looks over the deck
+  const linked = step.mark === 'provider' && !OB.offline;
+  const word = { on: 'Connected', wait: 'Looking', err: 'Not yet', off: 'Not connected' };
+  const tile = (id, name) => { const st = obProvState(id); return `<span class="ob-tile${step.id === id ? ' now' : ''}" data-state="${st}">${providerMark(id)}<span><b>${name}</b><small>${word[st]}</small></span></span>`; };
+  stage.dataset.scene = linked ? 'link' : 'deck';
+  put('.ob-row', linked ? `${tile('claude', 'Claude')}<span class="ob-perch" data-perch="full"></span>${tile('gemini', 'Antigravity')}` : '<span class="ob-perch" data-perch="peek"></span>');
+  const box = $('.ob-show', stage), film = linked && !(step.id === 'claude' ? obClaudeOn() : obGeminiOn());
+  if (film) {
+    const agy = S.gemini?.installed && S.gemini.supported;
+    if (step.id === 'claude') obFilm(box, obHowKey(OB.w) ? 'key' : 'claude');
+    else obFilm(box, 'gemini', { from: agy ? 2 : 1, hold: obGeminiWaiting() ? 3 : 0 });
+    box._html = '';
+  } else put('.ob-show', `<div class="ob-deck${on('deck')}">
       <div class="ob-bar">${mark}${['layers', 'briefcase', 'inbox', 'flag', 'users'].map(ico).join('')}</div>
       <div class="ob-home">
         ${homeHeadMarkup(d.name, line)}
@@ -289,11 +313,12 @@ function obPaintStage() {
         </div></div>
         <div class="ob-cards">${card('bell', 'Waiting on you', 'Inbox zero')}${card('today', 'Today', 'No sessions yet')}</div>
       </div>
-    </div>
-    <div class="ob-strip">${mark}
+    </div>`);
+  const face = linked && obProvState(step.id) === 'wait' || OB.w.saving ? 'think' : '';
+  put('.ob-strip', `${lumaFace(36, face)}
       <span class="ob-strip-t"><b class="ob-hello">${helloHtml(d.name)}</b><small>${esc([names || 'No provider yet', f.folder || 'No folder yet', f.team?.name || 'No team yet'].join(' · '))}</small></span>
-      <i class="ob-strip-accent"></i>
-    </div>`;
+      ${mark}<i class="ob-strip-accent"></i>`);
+  obLumaSync();
 }
 // applyBrand calls this after a pick, a theme change and when the logo files arrive.
 function setupRepaint() {
@@ -321,7 +346,7 @@ function obWireWelcome(body) {
   name.oninput = () => {
     OB.d.name = name.value.slice(0, OB_NAME_MAX);
     obSave();
-    for (const el of $$('#ob .hm-hi, #ob .ob-hello')) el.innerHTML = helloHtml(OB.d.name); // the field is never redrawn under the typing
+    obPaintStage(); // the greeting and what Luma says; the field itself is never redrawn under the typing
   };
   name.onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); $('#ob .ob-go').click(); } };
   wireThemeCards(body, (id, ev) => { if (currentPalette() !== id) setPalette(id, ev); }); // it ends in applyBrand, then obRepaintWelcome
@@ -348,8 +373,8 @@ function obRepaintWelcome() {
 }
 
 const OB_STEPS = [
-  { id: 'welcome', name: 'Welcome', caption: 'Name, theme, logo and accent', mark: 'deck', view: obWelcome, wire: obWireWelcome, repaint: obRepaintWelcome },
-  { id: 'claude', name: 'Claude', caption: 'Claude runs your sessions', mark: 'provider', view: obClaude, wire: obWireClaude, enter: obEnterClaude },
-  { id: 'gemini', name: 'Antigravity', caption: 'Antigravity runs beside Claude', mark: 'provider', view: obGemini, wire: obWireGemini, enter: obEnterGemini, leave: obLeaveGemini },
-  { id: 'project', name: 'Project', caption: 'Folder and team for the first session', mark: 'project', view: obProject, wire: obWireProject, enter: obEnterProject },
+  { id: 'welcome', name: 'Welcome', mark: 'deck', view: obWelcome, wire: obWireWelcome, repaint: obRepaintWelcome },
+  { id: 'claude', name: 'Claude', mark: 'provider', view: obClaude, wire: obWireClaude, enter: obEnterClaude, leave: obUnwatch },
+  { id: 'gemini', name: 'Antigravity', mark: 'provider', view: obGemini, wire: obWireGemini, enter: obEnterGemini, leave: obLeaveGemini },
+  { id: 'project', name: 'Project', mark: 'project', view: obProject, wire: obWireProject, enter: obEnterProject },
 ];

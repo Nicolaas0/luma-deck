@@ -2,7 +2,7 @@
 $$('[data-icon]').forEach((b) => b.insertAdjacentHTML('afterbegin', ico(b.dataset.icon)));
 $$('.navbtn').forEach((b) => b.onclick = async () => {
   const v = b.dataset.view, k = editorKind(S.view);
-  if (v === 'projects' && S.view === 'projects') { pjOpenGallery(); return; } // Projects again: back to the Galeri (ui/projects.js)
+  if (v === 'projects' && S.view === 'projects') { pjOpenGallery(); return; } // Projects again: back to the list (ui/projects.js)
   if (v === S.view && k && S[k + 'Dirty']) return; // re-opening the same view would drop the edits
   if (v !== S.view && !(await leaveEditor(k))) return;
   showView(v);
@@ -14,12 +14,17 @@ $$('#crew-tab button').forEach((b) => b.onclick = async () => { if (S.crewTab ==
 $$('[data-ico]').forEach((s) => { s.outerHTML = ico(s.dataset.ico); });
 $('#mx-q').oninput = (ev) => { MX.q = ev.target.value; renderExternal(); };
 $$('#mx-filter button').forEach((b) => b.onclick = () => { MX.filter = b.dataset.f; $$('#mx-filter button').forEach((x) => x.classList.toggle('on', x === b)); segThumb($('#mx-filter')); renderExternal(); });
-$$('#inbox-filter button').forEach((b) => b.onclick = () => { S.inboxFilter = b.dataset.f; $$('#inbox-filter button').forEach((x) => x.classList.toggle('on', x === b)); segThumb($('#inbox-filter')); renderReviewList(); });
 $('#btn-theme').onclick = (ev) => setTheme(currentTheme() === 'dark' ? 'light' : 'dark', ev);
-addEventListener('resize', () => { segThumb($('#inbox-filter')); segThumb($('#crew-tab')); segThumb($('#session-filter')); });
+addEventListener('resize', () => { segThumb($('#crew-tab')); });
 // Escape on the home only closes its menus (the roster menu, @, /); there is no form to leave.
 // The views are icons in the top bar: the name shows as a tooltip (with its Alt+number shortcut) and is the button's label.
-$$('.navbtn').forEach((n) => { const l = $('.l', n).textContent; n.title = `${l}  (Alt+${n.dataset.key})`; n.setAttribute('aria-label', l); });
+$$('.navbtn').forEach((n) => {
+  const l = $('.l', n).textContent;
+  $('svg', n).insertAdjacentHTML('afterend', ico(n.dataset.icon + '-on'));
+  n.insertAdjacentHTML('beforeend', `<span class="nb-tip" aria-hidden="true"><span>${l}</span><span class="c"></span><kbd>Alt+${n.dataset.key}</kbd></span>`);
+  n.setAttribute('aria-label', l);
+});
+new ResizeObserver(navMark).observe($('.tb-nav')); // the font has loaded, or setup is over and the nav shows
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || setupShowing()) return; // the views are off during setup
   const b = $(`.navbtn[data-key="${e.key}"]`);

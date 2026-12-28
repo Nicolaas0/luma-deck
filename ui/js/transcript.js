@@ -306,7 +306,7 @@ function tailHtml(s, entries) {
 }
 const tailSecs = (since) => { const ms = since ? Date.now() - since : -1; return ms < 0 ? '' : ms < 60e3 ? `${Math.floor(ms / 1000)}s` : fmtDur(ms); };
 // The tail's seconds go on by themselves; its HTML stays the same, so patchLog does not redraw it (the spinner keeps turning).
-function tickTail() { for (const el of document.querySelectorAll('#log .tail.live .tsec')) el.textContent = tailSecs(Number(el.dataset.since)); }
+function tickTail() { for (const el of document.querySelectorAll('#log .tail.live .tsec, #ssteps .tsec')) el.textContent = tailSecs(Number(el.dataset.since)); }
 setInterval(tickTail, 1000);
 
 // The transcript as parts, one per block plus the tail, the error banner and Files: { k: key, h: HTML } (a group of steps also g).
@@ -452,6 +452,7 @@ function transcriptParts(s, prevN) {
   else if (pending) out.push({ k: 'tail', h: `<div class="tail wait">${ico(TYPE_ICON[pending.type] || 'inbox')}<span>Waiting for you: ${esc(pending.title)}</span><a href="#" class="go" data-review="${esc(pending.id)}">Open in inbox</a></div>` });
   if (s.error && s.status === 'error') out.push({ k: 'error', h: `<div class="banner err">${ico('alert')}<div class="mono">${esc(s.error)}</div></div>` });
   out.push({ k: 'files', h: filesHtml(s, entries) });
+  out.blocks = blocks; // the sidebar's Steps read them again (ui/js/session-steps.js)
   return out;
 }
 
@@ -459,12 +460,13 @@ function renderLog(s) {
   const log = $('#log');
   if (!log) return;
   renderMap(s);
-  if (S.loading[s.id]) { log.innerHTML = `<div class="tx"><div class="skel"><i style="width:44%"></i><i style="width:84%"></i><i style="width:62%"></i><i style="width:71%"></i></div></div>`; delete log.dataset.n; log._parts = null; return; }
+  if (S.loading[s.id]) { log.innerHTML = `<div class="tx">${bkTalk()}</div>`; delete log.dataset.n; log._parts = null; return; }
   const entries = S.logs[s.id] || [];
   if (!entries.length) { log.innerHTML = `<div class="empty">${ico('activity')}<div class="t-title">Nothing yet</div><p>Each step the agent takes, what it says and your messages appear here as they happen.</p></div>`; log.dataset.sid = s.id; log.dataset.n = 0; log._parts = null; return; }
   const sameSession = log.dataset.sid === s.id && log.dataset.n != null;
   const prevN = sameSession ? Number(log.dataset.n) : Infinity;
   const parts = transcriptParts(s, prevN);
+  renderSteps(s, parts.blocks);
   // read only when something is redrawn: a session update with no new step costs no layout
   let atBottom, keep, focused;
   const changed = patchLog(log, sameSession ? log._parts : null, parts, () => {

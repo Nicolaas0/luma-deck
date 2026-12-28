@@ -71,7 +71,7 @@ function renderSessionDetail() {
     s.steps ? stepsTitle(s) : '',
     s.createdAt ? `Started ${ago(s.createdAt)} (${new Date(s.createdAt).toLocaleString()})` : '',
   ].filter(Boolean).join('\n');
-  // Long session: an amber chip in the head row instead of a banner row of its own (owner's pick 2026-12-20,
+  // Long session: an amber dot and the count in the head row instead of a banner row of its own (owner's pick 2026-12-20,
   // design/long-session-2026-12-20 design 1). A click opens a small card: why, the numbers, and the way out that fits
   // the state. The card stays open across head refreshes (longPopFor) until a click outside, Escape or the chip again.
   const longIs = isLong(s) && !nextS;
@@ -96,10 +96,10 @@ function renderSessionDetail() {
           ${pending ? `<button class="btn primary sm" id="btn-open-review" title="Open in inbox">${ico(TYPE_ICON[pending.type])}<span class="l">Open in inbox</span></button>` : ''}
           <span class="sd-who">${faces}${mark ? `<span class="sd-pv" title="${esc(model)}">${mark}</span>` : `<span class="mono sd-model" title="Model">${esc(model)}</span>`}</span>
           <span id="sd-plchip">${planChipHtml(s)}</span>
-          <span class="sd-nums" title="${esc(numTip)}">${gemini ? '<span class="sd-chip q">quota</span>' : `<span class="sd-chip m">${ico('coin')}${spent(s)}</span>`}${s.tokens > 0 ? `<span class="sd-chip t" aria-label="${fmtTok(s.tokens)}">${ico('token')}${fmtTok(s.tokens, false)}</span>` : ''}</span>
+          <span class="sd-nums" title="${esc(numTip)}">${gemini ? '<span class="sd-chip q">quota</span>' : `<span class="sd-chip m">${spent(s)}</span>`}${s.tokens > 0 ? `<span class="sd-chip t" aria-label="${fmtTok(s.tokens)}">${fmtTok(s.tokens, false)}</span>` : ''}</span>
           ${longHtml}
           ${s.runId ? runChipHtml(s) : ''}
-          <span class="sd-btns">${chat ? chatTaskBtnHtml(s, answering) : sideBtnHtml()}${live && !chat ? `<button class="btn icon" id="btn-interrupt" title="Interrupt" aria-label="Interrupt">${ico('pause')}</button><button class="btn icon sd-stop" id="btn-stop" title="Stop" aria-label="Stop">${ico('stop')}</button>` : ''}<button class="btn icon quiet" id="btn-delete" title="Delete session" aria-label="Delete session">${ico('trash')}</button></span>
+          <span class="sd-btns">${chat ? chatTaskBtnHtml(s, answering) : sideBtnHtml()}${live && !chat ? `<button class="btn icon" id="btn-interrupt" title="Interrupt" aria-label="Interrupt">${ico('pause')}</button><button class="btn icon sd-stop" id="btn-stop" title="Stop" aria-label="Stop">${ico('stop')}</button>` : ''}<button class="btn icon quiet del" id="btn-delete" title="Delete session" aria-label="Delete session">${ico('trash')}</button></span>
         </div>
       </div>`;
   // Settled: a follow-up resumes this session, or (the switch) goes on in a new one with a short handover.
@@ -140,7 +140,7 @@ function renderSessionDetail() {
         ${chat ? `<button class="btn icon c-stop" id="btn-ask-stop" type="button" title="Stop the answer (Esc)" aria-label="Stop the answer" hidden>${ico('stop')}</button>` : ''}
       </div>
     </form></div>
-    ${chat ? '' : '<aside class="sd-side" id="sd-side" aria-label="Session sidebar"><div class="side-sec" id="smap" hidden></div><div class="side-plan" id="splan"></div></aside>'}</div>`;
+    ${chat ? '' : '<aside class="sd-side" id="sd-side" aria-label="Session sidebar"><div class="side-sec" id="smap" hidden></div><div class="side-sec side-steps" id="ssteps" hidden></div><div class="side-sec side-files" id="sfiles" hidden></div><div class="side-plan" id="splan"></div></aside>'}</div>`;
     const ta = $('#msg'), send = $('#btn-send');
     ta.placeholder = placeholderFor();
     $('#msg-new').onchange = () => { ta.placeholder = placeholderFor(); };
@@ -203,6 +203,7 @@ function renderSessionDetail() {
     wirePlan($('#splan')); // ui/js/plans.js: the plan card, its folder read again when the session opens
     planOpen(s);
     const map = $('#smap');
+    $('#ssteps').onclick = onStepsClick; $('#sfiles').onclick = onStepsClick; // ui/js/session-steps.js
     map.onclick = onMapClick; map.onmousemove = onMapHover; map.onmouseleave = () => { $('#smap-tip').hidden = true; };
   }
   renderLog(s);

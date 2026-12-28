@@ -54,7 +54,7 @@ export class McpRegistry {
   forTool(tool) { return this.state.servers.find((s) => String(tool).startsWith(s.prefix)); }
   // Whether an MCP tool call should wait for the owner. '' lets it through. MCP tools run without
   // asking, except a server set to "Ask first" in Settings and, only when the owner turned on
-  // "MCP delete or share" in Settings > Advanced (askBefore.mcpRisky), a tool whose name says it
+  // "MCP delete or share" in Settings > Permissions (askBefore.mcpRisky), a tool whose name says it
   // deletes or shares.
   askReason(tool, settings = {}) {
     const s = this.forTool(tool);

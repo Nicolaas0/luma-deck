@@ -13,17 +13,18 @@ const isChat = (s) => s?.kind === 'chat';
 // | 'talk' | 'busy'. seed (a number, e.g. the answer's time) shifts the blink, so faces on one screen do not all blink
 // together; nothing is random, so a redraw gives the same HTML and patchLog leaves the node alone.
 const LF_N = 16, LF_RAMP = ' .:-=+*#%@';
-let lfStrip = '';
-function lumaBall() {
-  if (lfStrip) return lfStrip;
-  const C = 10, R = 6, cw = 6, ch = 10, frames = []; // 10 x 6 characters of 6 x 10 px: a 60 px square
+const lfStrips = {};
+// Settings > Look draws a bigger one with more characters (ui/js/settings-view.js).
+function lumaBall(C = 10, R = 6, px = 60) {
+  if (lfStrips[px]) return lfStrips[px];
+  const cw = px / C, ch = px / R, r = px / 2, frames = []; // 10 x 6 characters of 6 x 10 px: a 60 px square
   for (let k = 0; k < LF_N; k++) {
     const a = -2.3 + (k * 2 * Math.PI) / LF_N, lx = Math.cos(a) * .8, ly = Math.sin(a) * .8, n = Math.hypot(lx, ly, .62); // frame 0: light from the top left
     const rows = [];
     for (let y = 0; y < R; y++) {
       let row = '';
       for (let x = 0; x < C; x++) {
-        const nx = ((x + .5) * cw - 30) / 30, ny = ((y + .5) * ch - 30) / 30, d = nx * nx + ny * ny;
+        const nx = ((x + .5) * cw - r) / r, ny = ((y + .5) * ch - r) / r, d = nx * nx + ny * ny;
         if (d > 1) { row += ' '; continue; }
         const b = .3 + .7 * Math.max(0, (nx * lx + ny * ly + Math.sqrt(1 - d) * .62) / n);
         row += LF_RAMP[Math.max(1, Math.min(9, Math.round(b * 9)))];
@@ -32,7 +33,7 @@ function lumaBall() {
     }
     frames.push(`<b>${rows.join('\n')}</b>`);
   }
-  return (lfStrip = frames.join(''));
+  return (lfStrips[px] = frames.join(''));
 }
 const lumaFace = (px = 20, st = '', seed = 0) => `<span class="luma-face${st ? ` lf-${st}` : ''}" style="--lf:${px}px;--lf-k:${+(px / 60).toFixed(4)};--lf-d:-${(Math.abs(Math.floor(seed / 997)) % 70) / 10}s" aria-hidden="true"><span class="lf-ball"><span class="lf-strip">${lumaBall()}</span></span><i></i><i></i></span>`;
 

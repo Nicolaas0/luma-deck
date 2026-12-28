@@ -20,6 +20,7 @@ function sessionsSoon() {
     if (S.view === 'teams') renderTeams(true);
     if (S.view === 'projects') renderProjects(true);
     if (S.view === 'inbox') renderReviewList();
+    if (S.view === 'settings') seatsPaint();
   }, SESSION_PAINT);
 }
 // Review, nakama and tool events change who waits and who works without a session event: repaint the panel head (and feed the
@@ -58,6 +59,8 @@ function connect() {
   es.addEventListener('gemini', (e) => geminiArrived(JSON.parse(e.data)));
   es.addEventListener('gemini-usage', (e) => { S.agUsage = JSON.parse(e.data); paintUsage(); });
   es.addEventListener('claude', (e) => claudeArrived(JSON.parse(e.data)));
+  es.addEventListener('update', (e) => updateArrived(JSON.parse(e.data))); // ui/js/update.js: a newer Luma
+  es.addEventListener('discord', (e) => { S.discord = JSON.parse(e.data); if (S.view === 'settings') dcPaint(); }); // Settings > Discord
   es.addEventListener('mcp', (e) => { S.mcp = JSON.parse(e.data); if (S.view === 'settings') renderSettings(); if (S.view === 'sessions' && S.sel.session) scheduleLog(); });
   es.addEventListener('session-deleted', (e) => { const { id } = JSON.parse(e.data); S.sessions = S.sessions.filter((s) => s.id !== id); if (S.sel.session === id) S.sel.session = null; renderSessions(); renderBadges(); });
   es.addEventListener('review', (e) => {
@@ -97,13 +100,11 @@ function connect() {
   });
 }
 
-// Opens one review in the Review inbox, on the filter that holds it.
+// Opens one review in the Review inbox.
 function openReview(id) {
   const r = S.reviews.find((x) => x.id === id);
   if (!r) return;
   S.sel.review = id;
-  S.inboxFilter = r.status === 'pending' ? 'pending' : 'resolved';
-  $$('#inbox-filter button').forEach((b) => b.classList.toggle('on', b.dataset.f === S.inboxFilter));
   showView('inbox');
 }
 function notify(text, type, reviewId) {

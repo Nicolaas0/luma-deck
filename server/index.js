@@ -6,11 +6,11 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { Store, lean } from './store.js';
+import { Store, lean, leanReview } from './store.js';
 import { SessionManager } from './runner.js';
 import { ExternalWatcher, transcriptTokens } from './external.js';
 import { refFile, removeRefs, IMAGE_TYPES } from './refs.js';
-import { readHandin, handinAsset, resolveHandinPath } from './handin.js';
+import { readHandin, handinAsset, resolveHandinPath, sessionChanges } from './handin.js';
 import { pickFolder } from './pick-folder.js';
 import { isFolder } from './foldercard.js';
 import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
@@ -21,7 +21,9 @@ import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
 import { McpRegistry } from './mcp.js';
 import { GeminiConnection } from './gemini.js';
-import { claude } from './claude.js';
+import { claude, loginCommand } from './claude.js';
+import { Updater, UPDATE_EXIT } from './updater.js';
+import { DiscordPresence, cleanDiscord } from './discord.js';
 import { finishOnboarding, cleanUserName, pickStart } from './onboarding.js';
 import { createMod, updateMod, deleteMod, addModItems, removeModItem, setNakamaMods } from './mods.js';
 import { gitInfo, readScripts, defaultScript, DevServers } from './devtools.js';
@@ -138,6 +140,12 @@ store.on('delta', (d) => broadcast('delta', d)); // a chat's answer as it is wri
 // Dev servers started from a project's Dev node (server/devtools.js): their state, not their output, goes out as it changes.
 const devServers = new DevServers();
 devServers.on('change', (d) => broadcast('dev', d));
+const updater = new Updater(ROOT, { port: PORT }); // a newer release of Luma itself: the footer's Update button
+updater.on('change', (u) => broadcast('update', u));
+updater.start();
+// The owner's Discord profile (server/discord.js). The tools run on a copy of the settings in the temp folder: those stay off it.
+const discord = new DiscordPresence(store, { scrub: (t) => claude.scrub(t), offline: !path.relative(os.tmpdir(), DATA_DIR).startsWith('..') && !path.isAbsolute(path.relative(os.tmpdir(), DATA_DIR)) });
+discord.on('change', (d) => broadcast('discord', d));
 // Plans (server/plans.js): a file in a watched plans/ folder changed; the page reads that folder again.
 const planWatch = new PlanWatcher((dir) => broadcast('plans', { dir: dirKey(dir) }));
 process.on('exit', () => devServers.stopAll());
@@ -363,6 +371,8 @@ function route(method, pattern, handler) {
 // plan limits (5-hour and weekly), read without a model call; cached for a minute
 route('GET', '/api/usage', () => planUsage());
 route('POST', '/api/usage/refresh', () => planUsage({ force: true }));
+// The computer's memory, for the footer. macOS counts its file cache as used, so there the number says nothing: none is sent.
+route('GET', '/api/memory', () => (process.platform === 'darwin' ? {} : { total: os.totalmem(), free: os.freemem() }));
 route('POST', '/api/page-view', ({ body }) => openPage(body));
 route('GET', '/api/page-view/:id', ({ params }) => pageView.state(params.id));
 route('GET', '/api/lan-view', () => lan.status());
@@ -406,14 +416,16 @@ route('GET', '/api/state', () => ({
   projects: store.projects,
   mods: store.mods,
   sessions: store.sessions.map(lean),
-  reviews: store.reviews,
+  reviews: store.reviews.map(leanReview),
   settings: store.settings,
   external: annotateExternal(external.sessions),
   mcp: mcp.public(),
   gemini: gemini.public(),
   claude: claude.public(),
   dev: devServers.list(),
-  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning() },
+  update: updater.public(),
+  discord: discord.public(),
+  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand() },
 }));
 
 // Opening a session also reads its steps and context size (the long-session mark) when they are not known or may have grown.
@@ -430,6 +442,9 @@ route('POST', '/api/sessions/:id/interrupt', async ({ params }) => { await manag
 route('POST', '/api/sessions/:id/stop', ({ params }) => { manager.stop(params.id); return { ok: true }; });
 route('DELETE', '/api/sessions/:id', ({ params }) => { manager.deleteSession(params.id); return { ok: true }; });
 
+// The whole of what /api/state sends light (store.js leanReview): one item opened in the inbox, or all of an opened session.
+route('GET', '/api/reviews/:id', ({ params }) => { const r = store.getReview(params.id); if (!r) throw new Error('No such item'); return r; });
+route('GET', '/api/sessions/:id/reviews', ({ params }) => store.reviews.filter((r) => r.sessionId === params.id));
 route('POST', '/api/reviews/:id/decide', ({ params, body }) => manager.decide(params.id, body));
 // Diffs and images of a hand-in: frozen at hand-in time, or worked out from the files now for older ones.
 route('GET', '/api/reviews/:id/handin', ({ params }) => {
@@ -503,6 +518,8 @@ function plansOf(dir) {
   return { dir: dirKey(dir), plans: listPlans(dir) };
 }
 const sessionOr404 = (id) => { const s = store.getSession(id); if (!s) throw new Error('No such session'); return s; };
+// The files a session changed so far, with lines added and removed: Files in the session sidebar (ui/js/session-steps.js).
+route('GET', '/api/sessions/:id/changes', ({ params }) => ({ files: sessionChanges({ dataDir: DATA_DIR, session: sessionOr404(params.id), reviews: store.reviews, skip: [os.tmpdir(), path.join(os.homedir(), '.claude')] }) }));
 route('GET', '/api/sessions/:id/plans', ({ params }) => plansOf(sessionOr404(params.id).cwd));
 route('GET', '/api/projects/:id/plans', ({ params }) => plansOf(projectOr404(params.id).cwd));
 // Every plan in the folders sessions ran in, without the checklists: the session list groups by it (ui/js/plan-groups.js). A folder that
@@ -541,6 +558,7 @@ route('PUT', '/api/sessions/:id/project', ({ params, body }) => store.moveSessio
 route('PUT', '/api/settings', ({ body }) => {
   const { onboarded, ...patch } = body || {}; // only finishing setup sets onboarded
   if (patch.userName !== undefined) patch.userName = cleanUserName(patch.userName);
+  if (patch.discord !== undefined) patch.discord = cleanDiscord(patch.discord);
   store.setSettings(patch);
   return store.settings;
 });
@@ -571,6 +589,22 @@ route('POST', '/api/shutdown', () => { setTimeout(shutdown, 50); return { ok: tr
 // Under the desktop app (LUMA_SUPERVISED) the app starts the next server when this one exits with 75;
 // otherwise this process starts its own replacement, which waits for the port (LUMA_RESTARTED).
 route('POST', '/api/restart', () => { setTimeout(restart, 150); return { ok: true, boot: BOOT }; });
+
+// Updating Luma (server/updater.js). prepare answers at once and goes on in the background, its phases come over /api/events.
+// apply ends this server like Restart does (sessions come back as detached); launcher/apply-update.cjs swaps the files and opens Luma.
+route('GET', '/api/update', () => updater.public());
+route('POST', '/api/update/check', () => updater.check());
+route('POST', '/api/update/prepare', () => {
+  if (!updater.state.available) throw new Error('Luma is up to date.');
+  updater.prepare();
+  return updater.public();
+});
+route('POST', '/api/update/apply', async () => {
+  const app = !!process.env.LUMA_SUPERVISED;
+  await updater.apply({ app, waitPid: app ? process.ppid : process.pid, dataDir: DATA_DIR });
+  setTimeout(() => { devServers.stopAll(); process.exit(app ? UPDATE_EXIT : 0); }, 300);
+  return { ok: true, boot: BOOT };
+});
 
 route('GET', '/api/browse', ({ query }) => {
   const dir = query.get('path') || store.settings.defaultCwd;
@@ -682,6 +716,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('event: hello\ndata: {}\n\n');
+    // the first scan may end between the page's /api/state and this stream
+    if (external.sessions.length) res.write(`event: external\ndata: ${claude.scrub(JSON.stringify(annotateExternal(external.sessions)))}\n\n`);
     clients.add(res);
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clearInterval(ping); clients.delete(res); });

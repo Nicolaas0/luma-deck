@@ -139,7 +139,7 @@ function toolLabel(name, input, pretty) {
 
 // ---- which permission requests go to the inbox -----------------------------------
 // By default nothing asks: sessions run everything, like the Claude extension. The owner turns a
-// category back on in Settings > Advanced (settings.askBefore.<category> === true). Categories:
+// category back on in Settings > Permissions (settings.askBefore.<category> === true). Categories:
 // deletes, git, remote, installs, system (shell commands), other (a tool that is not a file, shell
 // or MCP tool, e.g. ExitPlanMode) and mcpRisky (see McpRegistry.askReason).
 // An MCP server set to "Ask first" still asks. settings.autoAllowFiles === false asks for everything.
@@ -1340,7 +1340,7 @@ export class SessionManager {
   }
 
   async permissionRequest(runner, toolName, input, opts) {
-    // Nothing asks by default. What asks is chosen in Settings > Advanced (settings.askBefore, see
+    // Nothing asks by default. What asks is chosen in Settings > Permissions (settings.askBefore, see
     // askReason) plus MCP servers set to "Ask first" (McpRegistry.askReason).
     // settings.autoAllowFiles = false is a hidden switch that asks for everything.
     const isMcp = toolName.startsWith('mcp__');

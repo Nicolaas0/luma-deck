@@ -49,7 +49,8 @@ const EDITING = { team: null, crew: null, project: null };
 function setDirty(kind, on = true) { S[kind + 'Dirty'] = on; syncSaveBtn(kind); }
 function syncSaveBtn(kind) {
   const save = document.querySelector(`form[data-kind="${kind}"] :is(.dhead, .pj-head) [type="submit"]`);
-  if (!save || save.dataset.create || save.classList.contains('busy')) return;
+  if (!save || save.classList.contains('busy')) return;
+  if (save.dataset.create) { save.disabled = [...save.form.querySelectorAll('[required]')].some((i) => !i.value.trim()); return; } // Create waits for the name
   const d = !!S[kind + 'Dirty'];
   save.disabled = !d;
   save.classList.toggle('primary', d); save.classList.toggle('saved', !d);
@@ -97,7 +98,7 @@ async function startFromEditor(kind, go) {
 // Editor head: delete sits quiet at the far left behind a rule, away from Save. Lime marks the next step:
 // the main action while everything is saved, Save once something changed.
 function headActions({ del, go, saveId, isNew, noun }) {
-  const d = del ? `<button class="btn icon quiet" type="button" id="${del.id}" title="${del.title}" aria-label="${del.title}">${ico('trash')}</button><span class="vrule" aria-hidden="true"></span>` : '';
+  const d = del ? `<button class="btn icon quiet del" type="button" id="${del.id}" title="${del.title}" aria-label="${del.title}">${ico('trash')}</button><span class="vrule" aria-hidden="true"></span>` : '';
   const g = go ? `<button class="btn" type="button" id="${go.id}" data-go>${ico(go.icon)}${go.label}</button>` : '';
   const s = isNew
     ? `<button class="btn save primary" type="submit" id="${saveId}" data-create="1">${ico('check')}Create ${noun}</button>`

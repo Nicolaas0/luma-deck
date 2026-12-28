@@ -241,6 +241,67 @@ export function buildFiles({ dataDir, sessionId, cwd, changes }) {
   });
 }
 
+// ---- the files a session changed so far (the session sidebar's Files, ui/js/session-steps.js) ---------------------------
+// The before copies plus what its hand-ins listed (a file changed by a shell command has no copy, so it shows from its hand-in
+// on). Counts are "that copy → the file now" while the file has not been touched since the session last did something; after
+// that the later work would be counted too, so then the numbers of its last hand-in stand, or none.
+const COUNTS = new Map(); // before copy + the file's time and size -> { added, removed }
+function countChange(entry, st, dir) {
+  if (entry.tooBig) return {};
+  const key = `${dir}|${entry.path}|${st ? `${st.mtimeMs}|${st.size}` : 'gone'}`;
+  let c = COUNTS.get(key);
+  if (!c) {
+    c = {};
+    try {
+      const before = entry.existed ? readText(path.join(dir, entry.file)) : { text: '' }, after = st ? readText(entry.path) : { text: '' };
+      if (before.text !== undefined && after.text !== undefined) { const d = diffText(before.text, after.text); if (!d.tooBig) c = { added: d.added, removed: d.removed }; }
+    } catch {}
+    if (COUNTS.size > 2000) COUNTS.clear();
+    COUNTS.set(key, c);
+  }
+  return c;
+}
+// skip: folders whose files are scratch, not the work (the temp folder), unless the session runs inside one.
+export function sessionChanges({ dataDir, session, reviews = [], skip = [] }) {
+  const cwd = session.cwd || '', dir = beforeDir(dataDir, session.id), index = readIndex(dir);
+  const live = ['starting', 'running'].includes(session.status), until = (session.updatedAt || 0) + 2000;
+  const stat = (f) => { try { const st = fs.statSync(f); return st.isFile() ? st : null; } catch { return null; } };
+  const root = sameCase(path.resolve(cwd || '.')) + path.sep;
+  const hidden = skip.map((d) => sameCase(path.resolve(d)) + path.sep).filter((d) => !root.startsWith(d));
+  const out = [];
+  const put = (abs, row) => {
+    const key = sameCase(abs);
+    if (hidden.some((d) => key.startsWith(d))) return;
+    out.push({ path: abs, rel: (key.startsWith(root) ? abs.slice(root.length) : abs).replace(/\\/g, '/'), ...row });
+  };
+  // what its hand-ins listed, the newest one first (store.reviews is in that order)
+  const handed = new Map();
+  for (const r of reviews) {
+    if (r.sessionId !== session.id || !r.changes?.length) continue;
+    let files = r.changes;
+    try { files = JSON.parse(fs.readFileSync(path.join(handinDir(dataDir, r.id), 'handin.json'), 'utf8')).files || files; } catch {}
+    for (const f of files) {
+      if (!f.path || f.kind === 'dir' || f.backupOnly) continue;
+      const abs = f.abs || resolveHandinPath(cwd, f.path, index), key = sameCase(abs);
+      if (!handed.has(key)) handed.set(key, { abs, f, at: r.createdAt || 0 });
+    }
+  }
+  const nums = (f) => (f?.added !== undefined ? { added: f.added, removed: f.removed } : {});
+  for (const [key, e] of Object.entries(index)) {
+    const st = stat(e.path);
+    if (!e.existed && !st) continue; // made and removed again, or never written
+    const row = { action: !e.existed ? 'added' : st ? 'modified' : 'deleted', at: st ? Math.min(st.mtimeMs, until) : e.at };
+    if (live || !st || st.mtimeMs <= until) {
+      const c = countChange(e, st, dir);
+      if (e.existed && c.added === 0 && c.removed === 0) continue; // back as it was
+      Object.assign(row, c);
+    } else Object.assign(row, nums(handed.get(key)?.f));
+    put(e.path, row);
+  }
+  for (const [key, { abs, f, at }] of handed) if (!index[key]) put(abs, { action: f.action || 'modified', at, ...nums(f) });
+  return out.sort((a, b) => b.at - a.at);
+}
+
 // ---- images -------------------------------------------------------------------------------
 // The agent's own list first (with captions and before shots), then every image in the changes.
 export function collectVisuals(visuals, changes) {

@@ -108,21 +108,21 @@ async function readSteps(file) {
   return { steps: c.steps, ctx: c.ctx };
 }
 
-function readSlice(file, start, length) {
-  const fd = fs.openSync(file, 'r');
+async function readSlice(file, start, length) {
+  const fh = await fs.promises.open(file, 'r');
   try {
     const buf = Buffer.alloc(length);
-    const n = fs.readSync(fd, buf, 0, length, start);
-    return buf.subarray(0, n).toString('utf8');
+    const { bytesRead } = await fh.read(buf, 0, length, start);
+    return buf.subarray(0, bytesRead).toString('utf8');
   } finally {
-    fs.closeSync(fd);
+    await fh.close();
   }
 }
 
-function parseLines(text) {
+function parseLines(text, has = '') {
   const out = [];
   for (const line of text.split('\n')) {
-    if (!line.startsWith('{')) continue;
+    if (!line.startsWith('{') || !line.includes(has)) continue;
     try { out.push(JSON.parse(line)); } catch {}
   }
   return out;
@@ -151,10 +151,10 @@ const isPrompt = (e) => e.type === 'user' && e.message && !e.isSidechain && !e.i
 // First and last typed prompt between two byte offsets. Prompts with pasted images are
 // long lines that a fixed-size tail cuts in half, so this reads the whole range: the
 // full file once, then only the bytes added since the last scan.
-function promptsIn(file, start, end) {
+async function promptsIn(file, start, end) {
   if (end <= start || end - start > FULL_SCAN_MAX) return {};
   let first = null, last = null;
-  for (const e of parseLines(readSlice(file, start, end - start))) {
+  for (const e of parseLines(await readSlice(file, start, end - start), '"user"')) {
     if (!isPrompt(e)) continue;
     const t = promptText(e.message.content);
     if (!t) continue;
@@ -164,10 +164,10 @@ function promptsIn(file, start, end) {
   return { first, last };
 }
 
-function summarise(file, stat, prev) {
+async function summarise(file, stat, prev) {
   const size = stat.size;
-  const head = parseLines(readSlice(file, 0, Math.min(HEAD_BYTES, size)));
-  const tail = size > TAIL_BYTES ? parseLines(readSlice(file, size - TAIL_BYTES, TAIL_BYTES)) : head.concat(parseLines(readSlice(file, Math.min(HEAD_BYTES, size), size)));
+  const head = parseLines(await readSlice(file, 0, Math.min(HEAD_BYTES, size)));
+  const tail = size > TAIL_BYTES ? parseLines(await readSlice(file, size - TAIL_BYTES, TAIL_BYTES)) : head.concat(parseLines(await readSlice(file, Math.min(HEAD_BYTES, size), size)));
 
   const info = {
     id: path.basename(file, '.jsonl'),
@@ -185,8 +185,9 @@ function summarise(file, stat, prev) {
     firstPrompt: null,
   };
   const grown = prev && size >= prev.size;
-  const p = promptsIn(file, grown ? prev.size : 0, size);
-  info.firstPrompt = (grown ? prev.info.firstPrompt : null) ?? p.first ?? null;
+  const p = await promptsIn(file, grown ? prev.size : 0, size);
+  // only the title uses it, and every change sends the whole list to the page: a brief can be 50 KB
+  info.firstPrompt = ((grown ? prev.info.firstPrompt : null) ?? p.first)?.slice(0, 120) ?? null;
   info.lastPrompt = (p.last ?? (grown ? prev.info.lastPrompt : null))?.slice(0, 200) ?? null;
   if (grown) info.customTitle = prev.info.customTitle;
   for (const e of head) {
@@ -231,29 +232,35 @@ export class ExternalWatcher {
     this.timer = setInterval(() => this.scan(), this.intervalMs);
   }
 
-  scan() {
+  // Off the main path: listing some 800 transcripts used to hold the server 0.1 to 0.4 s every five seconds.
+  // A slow disk can make one scan outlast the interval, so a scan never starts while one is going.
+  async scan() {
+    if (this.scanning) return;
+    this.scanning = true;
+    try { await this.look(); } catch {} finally { this.scanning = false; }
+  }
+
+  async look() {
     const root = projectsDir();
-    let dirs = [];
-    try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return; }
+    const dirs = (await fs.promises.readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory());
     const now = Date.now();
     const found = [];
     let changed = false;
     for (const d of dirs) {
       const dir = path.join(root, d.name);
       let files = [];
-      try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { continue; }
-      for (const f of files) {
-        const file = path.join(dir, f);
-        let stat;
-        try { stat = fs.statSync(file); } catch { continue; }
-        if (now - stat.mtimeMs > this.maxAgeMs || stat.size < 200) continue;
+      try { files = (await fs.promises.readdir(dir)).filter((f) => f.endsWith('.jsonl')); } catch { continue; }
+      const stats = await Promise.all(files.map((f) => fs.promises.stat(path.join(dir, f)).catch(() => null)));
+      for (const [i, stat] of stats.entries()) {
+        if (!stat || now - stat.mtimeMs > this.maxAgeMs || stat.size < 200) continue;
+        const file = path.join(dir, files[i]);
         const cached = this.cache.get(file);
         if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
           found.push(cached.info);
           continue;
         }
         try {
-          const info = summarise(file, stat, cached);
+          const info = await summarise(file, stat, cached);
           info.project = d.name;
           this.cache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, info });
           found.push(info);
