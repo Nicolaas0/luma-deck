@@ -60,6 +60,7 @@ function connect() {
   es.addEventListener('gemini-usage', (e) => { S.agUsage = JSON.parse(e.data); paintUsage(); });
   es.addEventListener('claude', (e) => claudeArrived(JSON.parse(e.data)));
   es.addEventListener('update', (e) => updateArrived(JSON.parse(e.data))); // ui/js/update.js: a newer Luma
+  es.addEventListener('browser', (e) => browserArrived(JSON.parse(e.data))); // ui/js/browser.js: the live browser
   es.addEventListener('discord', (e) => { S.discord = JSON.parse(e.data); if (S.view === 'settings') dcPaint(); }); // Settings > Discord
   es.addEventListener('mcp', (e) => { S.mcp = JSON.parse(e.data); if (S.view === 'settings') renderSettings(); if (S.view === 'sessions' && S.sel.session) scheduleLog(); });
   es.addEventListener('session-deleted', (e) => { const { id } = JSON.parse(e.data); S.sessions = S.sessions.filter((s) => s.id !== id); if (S.sel.session === id) S.sel.session = null; renderSessions(); renderBadges(); });

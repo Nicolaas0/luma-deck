@@ -2,7 +2,7 @@
 function initTitlebar() { tellShell(currentTheme()); }
 
 async function boot() {
-  const [, v, id, rest] = location.hash.match(/^#(sessions|inbox|teams|projects|crew|roles|machine|settings)(?:\/([^/]+))?(?:\/(.+))?/) || [];
+  const [, v, id, rest] = location.hash.match(/^#(sessions|inbox|teams|projects|crew|roles|machine|browser|settings)(?:\/([^/]+))?(?:\/(.+))?/) || [];
   const [st] = await Promise.all([api('GET', '/api/state'), planIndexLoad()]); // the plans with it (ui/js/plan-groups.js), so the list does not regroup after it shows
   // projects: a server from before Projects sends none (S.projectsOff: the view says to restart, the chip and pickers hide)
   Object.assign(S, { boot: st.boot, classes: st.classes, nakama: st.nakama, teams: st.teams || [], projects: st.projects || [], mods: st.mods || [], projectsOff: !Array.isArray(st.projects), sessions: st.sessions, reviews: st.reviews, settings: st.settings, external: st.external, meta: st.meta, mcp: st.mcp || { servers: [] }, gemini: st.gemini || null, claude: st.claude || null, update: st.update || null, discord: st.discord || null, dev: st.dev || {} });
@@ -13,6 +13,7 @@ async function boot() {
     return;
   }
   setupNotNeeded();
+  if (st.browser) browserArrived(st.browser); // a server from before it sends none: no button
   renderBadges(); renderSessions(); renderExternal(); initTitlebar(); applyBrand(); // logo + accent from the saved settings (ui/settings.js)
   S.booted = true;
   const want = id && decodeURIComponent(id);
@@ -26,6 +27,7 @@ async function boot() {
   else if (v === 'teams') { if (want && S.teams.find((t) => t.id === want)) S.sel.team = want; showView('teams'); }
   else if (v === 'projects') { if (want && S.projects.find((p) => p.id === want)) { S.sel.project = want; S.sel.pnode = projNodeFromHash(rest); } showView('projects'); } // an unknown folder falls back to Files (pjNodeOk)
   else if (v === 'machine') showView('machine');
+  else if (v === 'browser' && st.browser) showView('browser');
   else if (v === 'settings') { S.setPane = want; showView('settings'); } // #settings/<page> (ui/js/settings-view.js)
   else if (pendingReviews().length) { S.sel.review = pendingReviews()[0].id; showView('inbox'); }
   bootDone(); // the view is drawn: its outline goes (ui/js/skeleton.js)

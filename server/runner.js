@@ -10,6 +10,7 @@ import { resolveConfig, fullPrompt, MODEL_PRICES, MODEL_CHOICES, EFFORTS, modelT
 import { cleanRefs, checkRefTags, assignTags, knownTags, saveRefs, buildContent, removeRefs } from './refs.js';
 import { checkSessionCodes, sessionBlock, withSessionBlock } from './sessionrefs.js';
 import { CHROME_TOOLS, LOOK_TOOL, chromeAddress } from './eyes.js';
+import { browserLabel } from './browser.js';
 import { snapshotBefore, removeSessionCopies, inheritBefore } from './handin.js';
 import { transcriptSteps } from './external.js';
 import { noteRateLimit } from './usage.js';
@@ -132,6 +133,7 @@ function toolLabel(name, input, pretty) {
     case 'TodoWrite': return 'Updating the plan';
     case 'ToolSearch': return 'Loading tools';
     default:
+      if (browserLabel(name)) return browserLabel(name);
       if (String(name).startsWith('mcp__console__')) { const t = name.replace('mcp__console__', ''); return CONSOLE_LABEL[t] || t.replace(/_/g, ' '); }
       return pretty || String(name || 'a tool');
   }
@@ -275,7 +277,7 @@ export class SessionRunner {
         },
       },
       strictMcpConfig: true,
-      mcpServers: { console: consoleServerFor(this.manager, this), ...this.outside.servers },
+      mcpServers: { console: consoleServerFor(this.manager, this), ...this.outside.servers, ...this.browserServer() },
       canUseTool: (toolName, input, opts) => this.manager.permissionRequest(this, toolName, input, opts),
       // The first Write/Edit of a file keeps a copy of it as it was, for the hand-in diff.
       hooks: {
@@ -298,6 +300,13 @@ export class SessionRunner {
     if (this.outside.chrome) options.extraArgs = { chrome: null }; // Claude in Chrome tools, past strictMcpConfig
     if (resume) options.resume = resume;
     return options;
+  }
+
+  // The live browser (server/browser.js), for the auras the owner picked on its page.
+  browserServer() {
+    const b = this.manager.browser, s = this.session;
+    if (!b || !(this.store.settings.browserAuras || []).includes(s.nakamaId)) return {};
+    return { browser: b.toolServer({ who: { id: s.id, code: s.code, name: s.nakamaName || 'An aura' }, cwd: s.cwd, signal: () => this.abort?.signal }) };
   }
 
   // Start (or resume) the SDK query with the given first message.
@@ -945,7 +954,7 @@ export class SessionManager {
   }
 
   runnerEnded(runner) {
-    if (this.runners.get(runner.id) === runner) this.runners.delete(runner.id);
+    if (this.runners.get(runner.id) === runner) { this.runners.delete(runner.id); this.browser?.release(runner.id); }
     this.pump();
   }
 

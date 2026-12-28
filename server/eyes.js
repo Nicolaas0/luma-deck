@@ -45,7 +45,7 @@ export async function publicUrl(raw) {
 }
 
 // ---- the browser: one for all chats, started on the first look, closed after a quiet minute ---------------------------
-function browserExe() {
+export function browserExe() {
   if (process.env.LUMA_BROWSER) return process.env.LUMA_BROWSER;
   const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
   const win = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap((r) => pf.map((b) => path.join(b, r)));
@@ -72,6 +72,15 @@ async function startBrowser() {
   if (!exe) throw new Error('No Edge or Chrome found on this computer.');
   sweepProfiles();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'luma-eyes-'));
+  return launchBrowser(exe, profile, () => {
+    current = null; clearTimeout(idle);
+    // the profile is ours (mkdtemp above); its files stay locked a moment after the browser ends
+    setTimeout(() => fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }, () => {}), 1500).unref();
+  });
+}
+
+// One browser without a window, on the given profile folder. ended() runs once, however it ends. Also used by server/browser.js.
+export async function launchBrowser(exe, profile, ended) {
   // Spoken to over a pipe (fd 3 in, fd 4 out), not a port: nothing else can reach it, and the browser ends by itself when the
   // pipe closes, also when the deck ends suddenly (a few seconds later, measured on Windows 22 Dec 2026).
   const child = spawn(exe, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', `--window-size=${W},${H}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -80,12 +89,11 @@ async function startBrowser() {
   let gone = false;
   const end = () => {
     if (gone) return;
-    gone = true; current = null; clearTimeout(idle);
+    gone = true;
     toBrowser.destroy(); fromBrowser.destroy();
     for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('The browser closed.')); }
     pending.clear();
-    // the profile is ours (mkdtemp above); its files stay locked a moment after the browser ends
-    setTimeout(() => fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }, () => {}), 1500).unref();
+    ended();
   };
   child.once('error', end);
   fromBrowser.once('close', end);

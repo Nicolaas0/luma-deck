@@ -79,7 +79,7 @@ export class McpRegistry {
   // A session started with servers we do not know: read the list again.
   noteServers(list) {
     if (!Array.isArray(list)) return;
-    const unknown = list.some((x) => x?.name && x.name !== 'console' && !this.find(x.name));
+    const unknown = list.some((x) => x?.name && x.name !== 'console' && x.name !== 'browser' && !this.find(x.name));
     if (unknown) this.scan().catch(() => {});
   }
 

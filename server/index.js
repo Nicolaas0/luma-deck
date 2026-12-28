@@ -16,6 +16,7 @@ import { isFolder } from './foldercard.js';
 import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
 import { LanViewer } from './lan-viewer.js';
 import { PageView } from './page-view.js';
+import { LiveBrowser } from './browser.js';
 import { ExtensionLink, extensionState, extensionSend } from './extension.js';
 import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
@@ -71,6 +72,11 @@ store.monitorLoop(() => manager.listRunning().length);
 // MCP servers the sessions reach, with logos for the transcript and Settings (server/mcp.js)
 const mcp = new McpRegistry(DATA_DIR, { cwd: () => store.settings.defaultCwd || os.homedir(), onChange: (m) => broadcast('mcp', m) });
 manager.mcp = mcp;
+// The live browser (server/browser.js): its state goes to every page, its pictures only to a page that watches (/api/browser/stream)
+const browser = new LiveBrowser();
+manager.browser = browser;
+const browserState = () => ({ ...browser.public(), auras: store.settings.browserAuras || [] });
+browser.on('change', () => broadcast('browser', browserState()));
 setTimeout(() => { if (Date.now() - (mcp.state.scannedAt || 0) > 12 * 3600e3) mcp.scan().catch(() => {}); }, 4000);
 
 // Sessions from before tokens were counted get their total from the Claude Code transcript.
@@ -391,6 +397,17 @@ route('POST', '/api/lan-view/offline', ({ body }) => lan.offline(body?.id)); // 
 route('GET', '/api/extension', () => extension.public());
 route('POST', '/api/extension/renew', () => extension.renew());
 route('GET', '/api/mcp', () => mcp.public());
+// The live browser: the owner's own hands on it. Which auras may use it counts from their next session or message on.
+route('POST', '/api/browser/go', async ({ body }) => { await browser.go(body.url); return browserState(); });
+route('POST', '/api/browser/act', async ({ body }) => { await browser.act(body.do, body.tab); return browserState(); });
+route('POST', '/api/browser/size', async ({ body }) => { await browser.setSize(body.size); return browserState(); });
+route('POST', '/api/browser/control', ({ body }) => { browser.control(body.on === true); return browserState(); });
+route('POST', '/api/browser/input', ({ body }) => browser.input(body.events));
+route('PUT', '/api/browser/auras', ({ body }) => {
+  store.setSettings({ browserAuras: [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].filter((id) => store.getNakama(id)) });
+  broadcast('browser', browserState());
+  return browserState();
+});
 route('POST', '/api/mcp/scan', () => mcp.scan());
 route('POST', '/api/mcp/logo', ({ body }) => mcp.setCustomLogo(body.name, body.data));
 route('POST', '/api/mcp/logo/fetch', ({ body }) => mcp.fetchLogo(body.name));
@@ -433,6 +450,7 @@ route('GET', '/api/state', () => ({
   claude: claude.public(),
   dev: devServers.list(),
   update: updater.public(),
+  browser: browserState(),
   discord: discord.public(),
   meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32' },
 }));
@@ -732,6 +750,11 @@ const server = http.createServer(async (req, res) => {
     req.on('close', () => { clearInterval(ping); clients.delete(res); });
     return;
   }
+  if (url.pathname === '/api/browser/stream' && req.method === 'GET') { // the live browser's pictures, as long as the page is open
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write('event: hello\ndata: {}\n\n');
+    return browser.watch(res);
+  }
   // Saved references, shown as thumbnails and opened from the transcript; and the images, notes and files saved with a project.
   const rm = /^\/(refs|project-files)\/([\w-]+)\/([^/]+)$/.exec(url.pathname);
   if (rm && req.method === 'GET') {
@@ -867,6 +890,7 @@ function shutdown() {
   claude.cancel();
   manager.closing = true;
   devServers.stopAll();
+  browser.close().catch(() => {});
   for (const id of manager.listRunning()) manager.stopForShutdown(id);
   store.flushSync();
   setTimeout(() => process.exit(0), 300);

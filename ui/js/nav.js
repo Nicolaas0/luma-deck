@@ -36,6 +36,7 @@ function showView(v) {
   if (v === 'projects') renderProjects();
   if (v === 'machine') { renderExternal(); segThumb($('#mx-filter')); }
   if (v === 'settings') renderSettings();
+  if (v === 'browser') renderBrowser(); else lbWatch(); // its pictures stop when it is left
   syncHash();
   renderUsagePill();
   if (v === 'sessions') renderOfficeDock();

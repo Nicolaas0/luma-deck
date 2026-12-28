@@ -44,6 +44,7 @@
       <button class="navbtn" data-view="teams" data-icon="flag" data-key="3"><span class="l">Teams</span><span class="badge" id="badge-teams"></span></button>
       <button class="navbtn" data-view="crew" data-icon="users" data-key="4"><span class="l">Crew</span></button>
       <button class="navbtn" data-view="machine" data-icon="monitor" data-key="5"><span class="l">On this machine</span><span class="badge" id="badge-machine"></span></button>
+      <button class="navbtn" data-view="browser" data-icon="globe" data-key="8" hidden><span class="l">Browser</span><span class="badge hot" id="badge-browser"></span></button>
       <button class="navbtn" data-view="settings" data-icon="sliders" data-key="6"><span class="l">Settings</span></button>
     </nav>
   </div>
@@ -140,6 +141,9 @@
       <div class="col wide" id="settings-body"></div>
     </section>
 
+    <!-- Browser: the live browser of the computer Luma runs on (ui/js/browser.js) -->
+    <section class="view one hidden" id="view-browser"></section>
+
     <!-- Machine -->
     <section class="view one hidden" id="view-machine">
       <div class="col wide machine">
@@ -230,6 +234,7 @@
 <script src="/js/crew.js"></script>
 <script src="/js/teams.js"></script>
 <script src="/js/machine.js"></script>
+<script src="/js/browser.js"></script>
 <script src="/js/update.js"></script>
 <script src="/js/onboarding-luma.js"></script>
 <script src="/js/onboarding-providers.js"></script>
