@@ -61,6 +61,7 @@ function connect() {
   es.addEventListener('claude', (e) => claudeArrived(JSON.parse(e.data)));
   es.addEventListener('update', (e) => updateArrived(JSON.parse(e.data))); // ui/js/update.js: a newer Luma
   es.addEventListener('browser', (e) => browserArrived(JSON.parse(e.data))); // ui/js/browser.js: the live browser
+  es.addEventListener('server', (e) => serverArrived(JSON.parse(e.data))); // ui/js/server.js: the owner's server
   es.addEventListener('discord', (e) => { S.discord = JSON.parse(e.data); if (S.view === 'settings') dcPaint(); }); // Settings > Discord
   es.addEventListener('mcp', (e) => { S.mcp = JSON.parse(e.data); if (S.view === 'settings') renderSettings(); if (S.view === 'sessions' && S.sel.session) scheduleLog(); });
   es.addEventListener('session-deleted', (e) => { const { id } = JSON.parse(e.data); S.sessions = S.sessions.filter((s) => s.id !== id); if (S.sel.session === id) S.sel.session = null; renderSessions(); renderBadges(); });
@@ -112,12 +113,13 @@ function notify(text, type, reviewId) {
   playSound(soundChoice()); // our own sound (Settings); the system one is muted below
   if (!('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
-  const n = new Notification(type === 'review' ? 'Work to review' : type === 'question' ? 'An agent has a question' : 'Permission requested', { body: text, silent: true });
+  const n = new Notification(type === 'review' ? 'Work to review' : type === 'question' ? 'An agent has a question' : type === 'server' ? 'Your server' : 'Permission requested', { body: text, silent: true });
   // Click: bring the window forward (it may be in the tray) and land on that review.
   n.onclick = () => {
     window.lumaShell?.showWindow?.();
     window.focus();
     if (reviewId) openReview(reviewId);
+    if (type === 'server') showView('server');
     n.close();
   };
 }

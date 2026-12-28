@@ -306,7 +306,7 @@ export class SessionRunner {
   browserServer() {
     const b = this.manager.browser, s = this.session;
     if (!b || !(this.store.settings.browserAuras || []).includes(s.nakamaId)) return {};
-    return { browser: b.toolServer({ who: { id: s.id, code: s.code, name: s.nakamaName || 'An aura' }, cwd: s.cwd, signal: () => this.abort?.signal }) };
+    return { browser: b.toolServer({ who: { id: s.id, code: s.code, name: s.nakamaName || 'An aura', aura: s.nakamaId }, cwd: s.cwd, signal: () => this.abort?.signal }) };
   }
 
   // Start (or resume) the SDK query with the given first message.

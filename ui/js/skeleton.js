@@ -50,8 +50,8 @@ function bootShow() {
   // a browser that never showed the deck (index.html): it may open on setup, so only the logo, which is right for both
   if (root.classList.contains('ob-wait')) { bootBox.innerHTML = `<div class="bs-logo">${document.getElementById('tb-mark').innerHTML}</div>`; return; }
   let pref = {}; try { pref = JSON.parse(localStorage.getItem('ac-prefs')) || {}; } catch {}
-  const [, v = 'sessions', id, tab] = location.hash.match(/^#(sessions|inbox|teams|projects|crew|roles|machine|browser|settings)(?:\/([^/]+))?(?:\/(.+))?/) || [];
-  const view = v === 'roles' ? 'crew' : v === 'browser' ? 'machine' : v;
+  const [, v = 'sessions', id, tab] = location.hash.match(/^#(sessions|inbox|teams|projects|crew|roles|machine|browser|server|settings)(?:\/([^/]+))?(?:\/(.+))?/) || [];
+  const view = v === 'roles' ? 'crew' : v === 'browser' || v === 'server' ? 'machine' : v;
   if (pref.listW) root.style.setProperty('--list-w', Math.min(Math.max(240, Math.min(720, innerWidth - 480)), Math.max(240, pref.listW)) + 'px'); // as setListW (ui/js/sessions.js)
   // the bar on top opens on the right name from the first moment
   for (const b of document.querySelectorAll('.navbtn')) b.classList.toggle('active', b.dataset.view === view);

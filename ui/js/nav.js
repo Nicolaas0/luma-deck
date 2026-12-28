@@ -37,6 +37,7 @@ function showView(v) {
   if (v === 'machine') { renderExternal(); segThumb($('#mx-filter')); }
   if (v === 'settings') renderSettings();
   if (v === 'browser') renderBrowser(); else lbWatch(); // its pictures stop when it is left
+  if (v === 'server') renderServer(); else svWatch(); // its numbers and terminal output too
   syncHash();
   renderUsagePill();
   if (v === 'sessions') renderOfficeDock();

@@ -17,6 +17,7 @@ import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
 import { LanViewer } from './lan-viewer.js';
 import { PageView } from './page-view.js';
 import { LiveBrowser } from './browser.js';
+import { ServerWatch } from './server-watch.js';
 import { ExtensionLink, extensionState, extensionSend } from './extension.js';
 import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
@@ -39,6 +40,8 @@ const UI_DIR = path.join(ROOT, 'ui');
 const DATA_DIR = process.env.AGENT_CONSOLE_DATA || path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT) || 4310;
 const PROJECTS_DIR = path.join(DATA_DIR, 'projects'); // <project id>/<tag>-<name>: images, notes and files saved with a project
+const REMOTE_HOST = (process.env.LUMA_TAILSCALE_HOST || '').trim().toLowerCase(); // opened from the owner's other devices: see isRemote below
+const IN_TEMP = !path.relative(os.tmpdir(), DATA_DIR).startsWith('..') && !path.isAbsolute(path.relative(os.tmpdir(), DATA_DIR)); // a tool's copy of the data
 const BOOT = Date.now(); // changes with every start, so a page can tell the new server from the old one
 
 // The folder the deck was started from becomes the working directory for new sessions.
@@ -150,8 +153,15 @@ const updater = new Updater(ROOT, { port: PORT }); // a newer release of Luma it
 updater.on('change', (u) => broadcast('update', u));
 updater.start();
 // The owner's Discord profile (server/discord.js). The tools run on a copy of the settings in the temp folder: those stay off it.
-const discord = new DiscordPresence(store, { scrub: (t) => claude.scrub(t), offline: !path.relative(os.tmpdir(), DATA_DIR).startsWith('..') && !path.isAbsolute(path.relative(os.tmpdir(), DATA_DIR)) });
+const discord = new DiscordPresence(store, { scrub: (t) => claude.scrub(t), offline: IN_TEMP });
 discord.on('change', (d) => broadcast('discord', d));
+// The Server page (server/server-watch.js): only on the owner's own computer, and never from a tool's copy unless ssh is played by a script.
+const serverWatch = REMOTE_HOST || (IN_TEMP && !process.env.LUMA_SSH_FAKE) ? null : new ServerWatch(DATA_DIR, { host: () => store.settings.serverHost || '', fake: process.env.LUMA_SSH_FAKE });
+if (serverWatch) {
+  serverWatch.on('change', (s) => broadcast('server', s));
+  setTimeout(() => serverWatch.start(), 3000);
+  process.on('exit', () => serverWatch.stop());
+}
 // Plans (server/plans.js): a file in a watched plans/ folder changed; the page reads that folder again.
 const planWatch = new PlanWatcher((dir) => broadcast('plans', { dir: dirKey(dir) }));
 process.on('exit', () => devServers.stopAll());
@@ -206,7 +216,7 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
 // Luma on a server, opened from the owner's own devices: `tailscale serve` passes https://<name>.ts.net on to this port. Off
 // unless both are set. Tailscale writes the login itself, removes one that a visitor sends, and sends none for Funnel (the
 // public internet), so only that one account gets in, and only through that one name.
-const REMOTE_HOST = (process.env.LUMA_TAILSCALE_HOST || '').trim().toLowerCase(), REMOTE_USER = (process.env.LUMA_TAILSCALE_USER || '').trim().toLowerCase();
+const REMOTE_USER = (process.env.LUMA_TAILSCALE_USER || '').trim().toLowerCase();
 const isRemote = (req) => !!REMOTE_HOST && !!REMOTE_USER && (req.headers.host || '').toLowerCase() === REMOTE_HOST;
 const GUARDED = /^\/(api|refs|project-files|mcp-logos|project-logo)(\/|$)/;
 function allowed(req, pathname) {
@@ -398,16 +408,31 @@ route('GET', '/api/extension', () => extension.public());
 route('POST', '/api/extension/renew', () => extension.renew());
 route('GET', '/api/mcp', () => mcp.public());
 // The live browser: the owner's own hands on it. Which auras may use it counts from their next session or message on.
-route('POST', '/api/browser/go', async ({ body }) => { await browser.go(body.url); return browserState(); });
-route('POST', '/api/browser/act', async ({ body }) => { await browser.act(body.do, body.tab); return browserState(); });
-route('POST', '/api/browser/size', async ({ body }) => { await browser.setSize(body.size); return browserState(); });
-route('POST', '/api/browser/control', ({ body }) => { browser.control(body.on === true); return browserState(); });
-route('POST', '/api/browser/input', ({ body }) => browser.input(body.events));
+route('POST', '/api/browser/go', async ({ body }) => { await browser.go(body.url, body.lane); return browserState(); });
+route('POST', '/api/browser/act', async ({ body }) => { await browser.act(body.do, body.lane, body.tab); return browserState(); });
+route('POST', '/api/browser/size', async ({ body }) => { await browser.setSize(body.size, body.lane); return browserState(); });
+route('POST', '/api/browser/control', ({ body }) => { browser.control(body.on === true, body.lane); return browserState(); });
+route('POST', '/api/browser/input', ({ body }) => browser.input(body.events, body.lane));
 route('PUT', '/api/browser/auras', ({ body }) => {
   store.setSettings({ browserAuras: [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].filter((id) => store.getNakama(id)) });
   broadcast('browser', browserState());
   return browserState();
 });
+// The Server page: which server, its log, and the terminal in it.
+const watched = () => { if (!serverWatch) throw new Error('The Server page works only on the computer that holds the SSH key'); return serverWatch; };
+route('PUT', '/api/server', ({ body }) => {
+  const w = watched(), host = String(body.host || '');
+  if (host && !w.hosts().includes(host)) throw new Error('That server is not in your SSH config');
+  store.setSettings({ serverHost: host });
+  w.changed();
+  return w.public();
+});
+route('POST', '/api/server/clear', () => watched().clearAlerts());
+route('GET', '/api/server/log', ({ query }) => watched().log(query.get('unit')));
+route('POST', '/api/server/term', ({ body }) => watched().openTerm(body));
+route('POST', '/api/server/term/type', ({ body }) => watched().type(body.text));
+route('POST', '/api/server/term/size', ({ body }) => watched().sizeTerm(body));
+route('POST', '/api/server/term/close', () => watched().closeTerm());
 route('POST', '/api/mcp/scan', () => mcp.scan());
 route('POST', '/api/mcp/logo', ({ body }) => mcp.setCustomLogo(body.name, body.data));
 route('POST', '/api/mcp/logo/fetch', ({ body }) => mcp.fetchLogo(body.name));
@@ -451,6 +476,7 @@ route('GET', '/api/state', () => ({
   dev: devServers.list(),
   update: updater.public(),
   browser: browserState(),
+  server: serverWatch?.public() || null,
   discord: discord.public(),
   meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32' },
 }));
@@ -753,7 +779,11 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/browser/stream' && req.method === 'GET') { // the live browser's pictures, as long as the page is open
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('event: hello\ndata: {}\n\n');
-    return browser.watch(res);
+    return browser.watch(res, url.searchParams.get('lane') || ''); // one screen, or all of them small
+  }
+  if (url.pathname === '/api/server/stream' && req.method === 'GET' && serverWatch) { // its numbers and its terminal, as long as the page shows
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    return serverWatch.watch(res, { id: url.searchParams.get('id') || '', from: Number(url.searchParams.get('from')) || 0 });
   }
   // Saved references, shown as thumbnails and opened from the transcript; and the images, notes and files saved with a project.
   const rm = /^\/(refs|project-files)\/([\w-]+)\/([^/]+)$/.exec(url.pathname);
@@ -891,6 +921,7 @@ function shutdown() {
   manager.closing = true;
   devServers.stopAll();
   browser.close().catch(() => {});
+  serverWatch?.stop();
   for (const id of manager.listRunning()) manager.stopForShutdown(id);
   store.flushSync();
   setTimeout(() => process.exit(0), 300);
