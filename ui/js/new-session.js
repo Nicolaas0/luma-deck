@@ -1,6 +1,6 @@
 // new session form, inline in the detail column
 // The working folder: a <select> (opened by the shared picker) with the folders sessions used, newest
-// first, and Browse… which opens the Windows folder dialog through the server. It sets the folder new
+// first, and Browse… which asks for another one (pickFolder in ui/js/api.js). It sets the folder new
 // sessions start in (settings.defaultCwd), as Settings > Sessions does.
 const BROWSE = '::browse';
 const cwdLabel = (p) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
@@ -35,7 +35,7 @@ async function chooseFolder(sel) {
   if (next === BROWSE) {
     sel.value = sel.dataset.cur || '';
     const box = sel.parentElement; sel.disabled = true; box.classList.add('busy');
-    try { next = (await api('POST', '/api/pick-folder', { start: sel.dataset.cur })).path; } catch (e) { toast(e.message, true); next = null; }
+    try { next = (await pickFolder({ start: sel.dataset.cur })).path; } catch (e) { toast(e.message, true); next = null; }
     sel.disabled = false; box.classList.remove('busy'); sel.focus();
     if (!next) return fitSelect(sel);
   }

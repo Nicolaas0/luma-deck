@@ -197,13 +197,19 @@ function readBody(req) {
 // The page's own files hold no user data, so a link to the deck from anywhere still opens it.
 // A route with user data outside /api/ has to be added to GUARDED.
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
+// Luma on a server, opened from the owner's own devices: `tailscale serve` passes https://<name>.ts.net on to this port. Off
+// unless both are set. Tailscale writes the login itself, removes one that a visitor sends, and sends none for Funnel (the
+// public internet), so only that one account gets in, and only through that one name.
+const REMOTE_HOST = (process.env.LUMA_TAILSCALE_HOST || '').trim().toLowerCase(), REMOTE_USER = (process.env.LUMA_TAILSCALE_USER || '').trim().toLowerCase();
+const isRemote = (req) => !!REMOTE_HOST && !!REMOTE_USER && (req.headers.host || '').toLowerCase() === REMOTE_HOST;
 const GUARDED = /^\/(api|refs|project-files|mcp-logos|project-logo)(\/|$)/;
 function allowed(req, pathname) {
   const { host = '', origin, 'sec-fetch-site': site } = req.headers;
-  if (!LOCAL_HOST.test(host)) return false;
+  const remote = isRemote(req);
+  if (remote ? String(req.headers['tailscale-user-login'] || '').toLowerCase() !== REMOTE_USER : !LOCAL_HOST.test(host)) return false;
   if (!GUARDED.test(pathname)) return true;
   if (site) return site === 'same-origin' || site === 'none'; // none: typed, a bookmark, the desktop app's own window
-  return !origin || origin === `http://${host}`;
+  return !origin || origin === `${remote ? 'https' : 'http'}://${host}`;
 }
 
 function serveStatic(res, urlPath) {
@@ -373,7 +379,10 @@ route('GET', '/api/usage', () => planUsage());
 route('POST', '/api/usage/refresh', () => planUsage({ force: true }));
 // The computer's memory, for the footer. macOS counts its file cache as used, so there the number says nothing: none is sent.
 route('GET', '/api/memory', () => (process.platform === 'darwin' ? {} : { total: os.totalmem(), free: os.freemem() }));
-route('POST', '/api/page-view', ({ body }) => openPage(body));
+route('POST', '/api/page-view', ({ body, remote }) => {
+  if (remote) throw new Error('Pages open live only on the computer Luma runs on. From here, use Open over the internet.'); // its *.localhost address
+  return openPage(body);
+});
 route('GET', '/api/page-view/:id', ({ params }) => pageView.state(params.id));
 route('GET', '/api/lan-view', () => lan.status());
 route('POST', '/api/lan-view', ({ body }) => shareOnLan(body));
@@ -425,7 +434,7 @@ route('GET', '/api/state', () => ({
   dev: devServers.list(),
   update: updater.public(),
   discord: discord.public(),
-  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand() },
+  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32' },
 }));
 
 // Opening a session also reads its steps and context size (the long-session mark) when they are not known or may have grown.
@@ -803,7 +812,7 @@ const server = http.createServer(async (req, res) => {
     const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     try {
       const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
-      const result = await r.handler({ params, body, query: url.searchParams });
+      const result = await r.handler({ params, body, query: url.searchParams, remote: isRemote(req) });
       return send(res, 200, result ?? { ok: true });
     } catch (err) {
       return send(res, 400, { error: String(err.message || err) });
@@ -833,6 +842,8 @@ server.on('error', async (err) => {
 
 server.on('listening', () => {
   console.log(`Luma  http://localhost:${PORT}`);
+  if (REMOTE_HOST && REMOTE_USER) console.log(`also: https://${REMOTE_HOST} for ${REMOTE_USER}, through Tailscale`);
+  else if (REMOTE_HOST || REMOTE_USER) console.log('Tailscale is off: set both LUMA_TAILSCALE_HOST and LUMA_TAILSCALE_USER.');
   console.log(`data: ${DATA_DIR}`);
   console.log(`new sessions start in: ${store.settings.defaultCwd}${LAUNCHED ? ' (the folder you started from)' : ' (last used)'}`);
 });

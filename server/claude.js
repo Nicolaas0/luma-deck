@@ -307,7 +307,7 @@ export class ClaudeConnection extends EventEmitter {
     const key = typeof raw === 'string' ? raw.trim() : '';
     if (!KEY_SHAPE.test(key)) throw new Error('That does not look like an API key. Copy the whole key and paste it again.');
     if (this.verifying) throw new Error('A key is already being checked.');
-    if (process.platform !== 'win32') throw new Error('A key can only be saved on Windows, where it is encrypted for your user.');
+    if (process.platform !== 'win32') throw new Error('A key can only be saved on Windows, where it is encrypted for your user. Here, sign in with Claude Code, or set ANTHROPIC_API_KEY before you start Luma.');
     const url = keyCheckUrl();
     const ctrl = new AbortController();
     this.verifying = ctrl;

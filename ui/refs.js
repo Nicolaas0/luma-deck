@@ -360,7 +360,7 @@ function refTray({ ta, host, base = () => ({}), onChange = () => {} }) {
     if (items.length >= REF_MAX) { toast(`Up to ${REF_MAX} references per message.`, true); return; }
     busy(btn, true); picking++;
     let path = null;
-    const turn = refFolderPick.then(() => api('POST', '/api/pick-folder', { start, title: 'Folder to tag as context', ok: 'Tag this folder' }));
+    const turn = refFolderPick.then(() => pickFolder({ start, title: 'Folder to tag as context', ok: 'Tag this folder' }));
     refFolderPick = turn.catch(() => {});
     try { path = (await turn).path || null; } catch (e) { toast(e.message, true); }
     picking--; busy(btn, false);

@@ -51,7 +51,7 @@ async function obPickFolder() {
   obUpdate();
   try {
     const start = d.cwd && !w.gone ? d.cwd : '';
-    const { path } = await api('POST', '/api/pick-folder', { title: 'Project folder', ok: 'Use this folder', ...(start && { start }) });
+    const { path } = await pickFolder({ title: 'Project folder', ok: 'Use this folder', ...(start && { start }) });
     if (path && obAlive(w)) { d.cwd = path; w.gone = false; obSave(); }
   } catch (e) { w.folderError = obError(e); }
   w.picking = false;
@@ -143,9 +143,9 @@ function obProject(d) {
 
   const missing = d.rerun ? '' : !d.cwd && !d.preset ? 'Pick a folder and one team.' : !d.cwd ? 'Pick a project folder.' : !d.preset ? 'Pick one team.' : '';
   const why = w.saving ? 'Saving your choices.' : looking ? 'Checking Claude and Antigravity.' : blocked ? 'One provider must be connected.'
-    : w.picking ? 'Choose in the Windows window.' : gone ? 'Choose a folder that exists.' : missing;
+    : w.picking ? (S.meta.folderDialog === false ? 'Type the folder in the window.' : 'Choose in the Windows window.') : gone ? 'Choose a folder that exists.' : missing;
   const title = w.saving ? 'Saving your choices' : looking ? 'Checking Claude and Antigravity' : blocked ? 'Connect a provider first'
-    : w.picking ? 'Choose the folder in Windows' : gone ? 'The folder was not found' : saveText ? 'Setup was not saved'
+    : w.picking ? (S.meta.folderDialog === false ? 'Type the folder' : 'Choose the folder in Windows') : gone ? 'The folder was not found' : saveText ? 'Setup was not saved'
       : d.rerun ? (d.cwd || d.preset ? 'Ready to save your changes' : 'Your folder and team stay')
         : !d.cwd && !d.preset ? 'Pick a folder and a team' : !d.cwd ? 'Pick a project folder' : !d.preset ? 'Pick a team' : 'Ready to open Luma';
   const lead = blocked ? 'Luma needs Claude or Antigravity to run sessions.'

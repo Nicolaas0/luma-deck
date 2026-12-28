@@ -235,7 +235,7 @@ function wireWork(box) {
   $('#set-cwd', box).onclick = async (ev) => {
     const btn = ev.currentTarget; busy(btn, true);
     try {
-      const next = (await api('POST', '/api/pick-folder', { start: S.settings?.defaultCwd })).path;
+      const next = (await pickFolder({ start: S.settings?.defaultCwd })).path;
       if (next) { S.settings = { ...S.settings, defaultCwd: next }; await api('PUT', '/api/settings', { defaultCwd: next }); }
     } catch (e) { toast(e.message, true); }
     busy(btn, false); renderSettings();

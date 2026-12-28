@@ -43,6 +43,48 @@ function modal({ title, body = '', icon = 'alert', tone = 'warn', actions }) {
 }
 const confirmDelete = (title, body, label = 'Delete', icon = 'trash') => modal({ title, body: esc(body), icon, tone: 'danger', actions: [{ id: 'cancel', label: 'Cancel', focus: true }, { id: 'ok', label, kind: 'destroy', icon }] }).then((a) => a === 'ok');
 
+// A folder on the computer Luma runs on: Windows' own dialog, opened by the server. Elsewhere (a Linux server has no
+// desktop to open one on) the path is typed. { start, title, ok } -> { path }, null when cancelled.
+const pickFolder = (opts = {}) => (S.meta?.folderDialog === false ? typeFolder(opts) : api('POST', '/api/pick-folder', opts));
+function typeFolder({ start = '', title = 'Folder for new sessions', ok = 'Use this folder' }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'modal info';
+    d.setAttribute('aria-labelledby', 'fp-title');
+    d.innerHTML = `<form class="m-card" novalidate>
+      <div class="m-in"><span class="m-ic">${ico('folder')}</span><div class="m-b fp-b"><h2 class="m-t" id="fp-title">${esc(title)}</h2>
+        <label class="m-p" for="fp-path">Full path on the computer Luma runs on</label>
+        <input type="text" id="fp-path" value="${esc(start)}" placeholder="/home/you/project" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="fp-err">
+        <p class="fp-err" id="fp-err" role="alert"></p></div></div>
+      <div class="m-act"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn primary">${esc(ok)}</button></div>
+    </form>`;
+    document.body.appendChild(d);
+    const input = $('#fp-path', d), err = $('#fp-err', d), go = $('[type=submit]', d);
+    let done = false;
+    const close = (path) => {
+      if (done) return; done = true; resolve({ path });
+      d.classList.add('out'); setTimeout(() => { d.close(); d.remove(); }, 140);
+    };
+    const say = (text) => { err.textContent = text; input.setAttribute('aria-invalid', String(!!text)); };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-cancel]')) close(null); });
+    input.addEventListener('input', () => say(''));
+    $('form', d).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const path = input.value.trim().replace(/(.)\/+$/, '$1');
+      if (!path) { say('Type the path of a folder.'); return input.focus(); }
+      busy(go, true);
+      let kind = '', failed = '';
+      try { kind = (await api('POST', '/api/path-info', { targets: [path] })).kinds[0]; } catch (e2) { failed = e2.message; }
+      busy(go, false);
+      if (kind === 'folder') return close(path);
+      say(failed || (kind === 'path' ? 'That is a file. Type the path of a folder.' : !path.startsWith('/') ? 'Start with / and give the full path.' : 'This folder was not found.'));
+      input.focus();
+    });
+    d.showModal(); input.focus(); input.select();
+  });
+}
+
 // ---- unsaved edits: Teams and Crew keep a working copy until Save ------------------------
 // Each editor registers how to save itself and what to call itself; leaving asks first.
 const EDITING = { team: null, crew: null, project: null };

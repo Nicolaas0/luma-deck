@@ -30,11 +30,12 @@ That puts **Luma** in the Start menu and on the desktop (with the logo picked in
 **Who the server answers.** Every request passes one guard (`allowed` in `server/index.js`).
 
 - *Every request*, the page's own files included, needs the Host `localhost` or `127.0.0.1` (any port), so a site whose name was pointed at this computer gets nothing.
+- *Over Tailscale* (off by default, for a Luma on a server): with `LUMA_TAILSCALE_HOST` and `LUMA_TAILSCALE_USER` both set, that one Host is taken too, only with the `Tailscale-User-Login` that `tailscale serve` writes for that account. Funnel sends no login, so it gets a 403. Checked by `tools/remote-check.cjs`.
 - *Every `/api/*` route* (reads, writes and the event stream), and `/refs/`, `/project-files/`, `/project-logo/` and `/mcp-logos/`, also refuse other sites, other localhost ports and sandboxed pages: a browser's `Sec-Fetch-Site` must be `same-origin` or `none`, and without that header an `Origin` must be the deck's own. A program on this computer sends neither and is let in.
 - *The page and its static files* take a link from anywhere, as they hold no user data, but only the deck itself may show them in a frame (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`). A new route that serves user data outside `/api/` has to be added to `GUARDED`.
 - An address that cannot be read or decoded gets a 400.
 
-**Working folder.** The folder new sessions start in is the picked project's. Without projects the New session form shows it instead ("Works in [folder]"): it opens the folders sessions have used, newest first, and Browse… for the Windows folder dialog (`POST /api/pick-folder`, `server/pick-folder.js`). Settings > Sessions > Default folder shows and changes the same thing. Started from a terminal in a repo (`npm --prefix <path-to>/luma-deck start`, or `luma` after `npm link` in this folder), the deck still takes that repo as the folder (a subfolder is lifted to its repo root, the nearest `.git`); if the deck is already running, a second `luma` just points it at the new folder and exits. `LUMA_CWD` overrides the detection.
+**Working folder.** The folder new sessions start in is the picked project's. Without projects the New session form shows it instead ("Works in [folder]"): it opens the folders sessions have used, newest first, and Browse… for the Windows folder dialog (`POST /api/pick-folder`, `server/pick-folder.js`; on Linux and macOS the path is typed, `pickFolder` in `ui/js/api.js`). Settings > Sessions > Default folder shows and changes the same thing. Started from a terminal in a repo (`npm --prefix <path-to>/luma-deck start`, or `luma` after `npm link` in this folder), the deck still takes that repo as the folder (a subfolder is lifted to its repo root, the nearest `.git`); if the deck is already running, a second `luma` just points it at the new folder and exits. `LUMA_CWD` overrides the detection.
 
 Auth: the bundled Claude Code binary uses the same credentials as your Claude Code install (your login in `~/.claude`), or `ANTHROPIC_API_KEY` if that is set in the environment you start the server from. An API key pasted into Luma, while saved, is used instead of both (see First run).
 
@@ -156,6 +157,7 @@ Default classes: Orchestrator (Fable), Implementer (Sonnet), Architect (Opus, re
 - `CLAUDE_CONFIG_DIR` where Claude Code keeps sessions (default `~/.claude`)
 - `LUMA_AGY` another Antigravity CLI to run (default: the installed `agy`)
 - `LUMA_DISCORD_PIPE` another pipe than Discord's own, for tests. A server whose data folder is in the temp folder never talks to the real Discord
+- `LUMA_TAILSCALE_HOST` and `LUMA_TAILSCALE_USER` the `<name>.ts.net` address and the Tailscale login that may open Luma from another device (both, or neither)
 - `LUMA_NO_UPDATE` set to 1: never look for a newer Luma
 - `LUMA_CLAUDE` another Claude Code binary or `.js` stand-in (default: the one the Agent SDK ships)
 - `LUMA_CLAUDE_KEY_URL` where a pasted key is checked, for tests: only `http://127.0.0.1` or `http://[::1]` is taken

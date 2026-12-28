@@ -1,0 +1,25 @@
+# Luma on a Linux server: starts with the machine, comes back after a crash and after Restart in Luma.
+# Written for a user "luma" with Node in /home/luma/node and Luma in /home/luma/luma-deck.
+#   sudo cp deploy/luma.service /etc/systemd/system/ && sudo systemctl enable --now luma
+[Unit]
+Description=Luma
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=luma
+WorkingDirectory=/home/luma/luma-deck
+Environment=PATH=/home/luma/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LUMA_SUPERVISED=1
+Environment=LUMA_NO_UPDATE=1
+# LUMA_TAILSCALE_HOST and LUMA_TAILSCALE_USER; Luma answers this computer only without them
+EnvironmentFile=-/etc/luma.env
+ExecStart=/home/luma/node/bin/node server/index.js
+# Restart in Luma ends the server with 75. Stop: SIGINT ends the sessions the way Ctrl+C does.
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -979,7 +979,7 @@ function aboutPane(el, saved) {
     if (next === BROWSE) {
       cwdSel.value = p.cwd;
       const box = cwdSel.parentElement; cwdSel.disabled = true; box.classList.add('busy');
-      try { next = (await api('POST', '/api/pick-folder', { start: p.cwd || S.settings.defaultCwd || '', title: 'Working folder of the project' })).path || null; } catch (e) { toast(e.message, true); next = null; }
+      try { next = (await pickFolder({ start: p.cwd || S.settings.defaultCwd || '', title: 'Working folder of the project' })).path || null; } catch (e) { toast(e.message, true); next = null; }
       cwdSel.disabled = false; box.classList.remove('busy'); cwdSel.focus();
       if (!next) { fitSelect(cwdSel); cwdSel.title = p.cwd || 'No working folder'; return; }
     }
