@@ -34,7 +34,7 @@ async function toTerm(what, hint = 'Read the command, then press Enter to run it
     SV.opening = true; // the page would open the terminal itself; paste does, and waits for the prompt
     serverArrived(await api('POST', '/api/server/term/paste', { ...what, cols: SV.xt.cols, rows: SV.xt.rows }));
     SV.hint = hint;
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { toast(e.message === 'not found' ? 'Restart Luma once to use Open in terminal' : e.message, true); }
   SV.opening = false; paintServer(); svFit(); SV.xt?.focus();
 }
 document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-term]'); if (b) { ev.preventDefault(); toTerm({ text: b.dataset.term }); } });
