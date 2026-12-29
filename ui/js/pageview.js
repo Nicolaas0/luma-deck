@@ -2,7 +2,8 @@
 // The page runs in a frame served from an address of its own (server/page-view.js), so it works as in a browser and
 // cannot reach the deck. Same head as the file viewer (viewer.js), close to the whole window. The page is not trusted:
 // a few words pass by postMessage ("up", "esc", "field"; "reload" the other way), checked by origin, and the most a page
-// can do with them is close its own viewer. Never give the frame allow-top-navigation, or an address on the deck's host.
+// can do with them is close its own viewer. Never give the frame allow-top-navigation, or an address on the deck's own origin.
+// From another device the page has the deck's name with another port, and Tailscale brings it here.
 const PV_WIDTHS = [['full', 'monitor', 'Full width', 0], ['tablet', 'tablet', 'Tablet, 820 px', 820], ['phone', 'phone', 'Phone, 390 px', 390]];
 const PV_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock';
 
@@ -27,7 +28,7 @@ async function openPage(p, cwd, hash = '') {
   document.body.appendChild(d);
   const stage = $('.pv-stage', d), sheet = $('.pv-sheet', d), seg = $('.pv-w', d);
   const act = (k) => $(`[data-pv="${k}"]`, d);
-  let r = null, frame = null, full = p, up = false, rev = 0, timer = 0, leftBig = 0;
+  let r = null, link = '', frame = null, full = p, up = false, rev = 0, timer = 0, leftBig = 0;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Toasts live outside the dialog, so they would be hidden behind it: they come in while it is open.
@@ -38,11 +39,12 @@ async function openPage(p, cwd, hash = '') {
   const showPath = () => { $('.fv-t b', d).textContent = full.split(/[\\/]/).pop(); const s = $('.fv-t .mono', d); s.textContent = s.title = full; };
   function fail(message) {
     clearTimeout(timer);
-    d.classList.remove('ready'); d.classList.add('failed');
-    const title = /^Not found/.test(message) ? 'This page is not there anymore' : /outside the folders/.test(message) ? 'Luma may not open this page' : 'This page could not open';
-    const text = /^Not found/.test(message) ? 'It was moved, renamed or deleted.' : /outside the folders/.test(message) ? 'It is outside the folders of your sessions and projects.' : message;
-    sheet.innerHTML = `<div class="pv-fail" role="alert">${ico('triangle')}<b>${title}</b><p>${esc(text)}</p><code>${esc(decodeURIComponentSafe(p))}</code>${AWAY && !/^Not found/.test(message)
-      ? `<div class="btnrow"><button class="btn" type="button" data-pv="dl">${ico('download')}Download</button><button class="btn primary" type="button" data-pv="dlf">${ico('folder')}${DL_FOLDER}</button></div>`
+    d.classList.remove('ready'); d.classList.add('failed'); act('browser').hidden = AWAY; // away there is no address to open
+    const [, run] = /^No address for pages yet: (.+)$/.exec(message) || [];
+    const title = run ? 'This server has no address for pages yet' : /^Not found/.test(message) ? 'This page is not there anymore' : /outside the folders/.test(message) ? 'Luma may not open this page' : 'This page could not open';
+    const text = run ? 'Run this once on the server, as root. The Server view of the Luma on your laptop has a terminal for it.' : /^Not found/.test(message) ? 'It was moved, renamed or deleted.' : /outside the folders/.test(message) ? 'It is outside the folders of your sessions and projects.' : message;
+    sheet.innerHTML = `<div class="pv-fail" role="alert">${ico('triangle')}<b>${title}</b><p>${esc(text)}</p><code>${esc(run || decodeURIComponentSafe(p))}</code>${AWAY && !/^Not found/.test(message)
+      ? `<div class="btnrow"><button class="btn" type="button" data-pv="dl">${ico('download')}Download</button><button class="btn primary" type="button" data-pv="dlf">${ico('folder')}${DL_FOLDER}</button>${run ? `<button class="btn" type="button" data-pv="again">${ico('restart')}Try again</button>` : ''}</div>`
       : `<button class="btn" type="button" data-pv="again">${ico('restart')}Try again</button>`}</div>`;
   }
   async function start() {
@@ -54,7 +56,7 @@ async function openPage(p, cwd, hash = '') {
       d.close(); toast('Opening it in the browser. Restart Luma once to see pages in here'); return openOnComputer(p, cwd); // a server from before /api/page-view
     }
     if (!d.isConnected) return;
-    r = got; rev = r.rev; full = r.file; up = false; showPath();
+    r = got; rev = r.rev; full = r.file; up = false; showPath(); act('browser').hidden = false;
     frame = document.createElement('iframe');
     frame.title = name;
     frame.setAttribute('sandbox', PV_SANDBOX);
@@ -62,7 +64,7 @@ async function openPage(p, cwd, hash = '') {
     frame.addEventListener('load', ready);
     setTimeout(ready, 2500); // a page that waits on something slow is shown as far as it is
     let src = r.url; if (hash) try { src = new URL(hash, r.url).href; } catch {}
-    frame.src = src.startsWith(r.origin + '/') ? src : r.url;
+    frame.src = link = src.startsWith(r.root || r.origin + '/') ? src : r.url;
     sheet.appendChild(frame);
     clearTimeout(timer); timer = setTimeout(watch, 1500);
   }
@@ -83,7 +85,7 @@ async function openPage(p, cwd, hash = '') {
     const say = ev.data?.luma;
     if (say === 'up' && ev.source === frame.contentWindow) {
       up = true; ready();
-      let at = ''; try { at = decodeURIComponent(String(ev.data.at)).slice(1); } catch {} // a link inside led to another page of the folder: the head follows
+      let at = ''; try { const to = new URL(String(ev.data.at), r.origin).href, root = r.root || r.origin + '/'; if (to.startsWith(root)) { at = decodeURIComponent(to.slice(root.length)); if (to !== link.replace(/#.*/, '')) link = to; } } catch {} // a link inside led to another page of the folder: the head follows
       const sep = r.base.includes('\\') ? '\\' : '/';
       if (HTML_EXT.test(at) && !/(^|\/)\.|[\\:]/.test(at)) { full = r.base.replace(/[\\/]$/, '') + sep + at.split('/').join(sep); showPath(); }
     }
@@ -128,7 +130,7 @@ async function openPage(p, cwd, hash = '') {
     else if (k === 'again') start();
     else if (k === 'dl' || k === 'dlf') download(p, cwd, k === 'dlf');
     else if (k === 'more') more(b);
-    else if (k === 'browser') r?.solo ? xpOpen(full) : openOnComputer(full, r ? '' : cwd);
+    else if (k === 'browser') AWAY ? r && window.open(link, '_blank', 'noopener') : r?.solo ? xpOpen(full) : openOnComputer(full, r ? '' : cwd);
     else if (k === 'big') stage.requestFullscreen().catch(() => toast('Full screen is not available here', true));
   });
   d.addEventListener('cancel', (ev) => { if (Date.now() - leftBig < 400) ev.preventDefault(); }); // that Esc was for full screen
@@ -143,7 +145,6 @@ async function openPage(p, cwd, hash = '') {
     if (from && !from.isConnected && from.dataset?.file) $(`a.flink[data-file="${CSS.escape(from.dataset.file)}"]`)?.focus();
   });
   if (!document.fullscreenEnabled) act('big').hidden = true;
-  if (AWAY) act('browser').remove(); // it would open on the server's screen
   d.showModal(); segThumb(seg);
   await start();
 }

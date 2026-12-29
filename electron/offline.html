@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- What the VPS side of the app shows while the Luma on the server does not answer. It asks again by itself (electron/main.cjs). -->
+<html lang="en" class="shell-app">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma</title>
+<script>
+  const q = new URLSearchParams(location.search), root = document.documentElement;
+  root.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light'; if (q.get('palette')) root.dataset.palette = q.get('palette');
+</script>
+<link rel="stylesheet" href="../ui/style.css">
+<style>
+  main { display: grid; place-content: center; justify-items: start; gap: 8px; height: calc(100vh - var(--tb-h)); padding: 0 24px; background: var(--bg); color: var(--text); }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p { margin: 0; max-width: 46ch; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+  .again { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .again[hidden] { display: none; }
+  .again span { color: var(--text-3); font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="titlebar"></header>
+<main>
+  <h1></h1><p></p>
+  <div class="again"><button class="btn primary" type="button">Try again</button><span role="status">Luma also tries again by itself.</span></div>
+</main>
+<script>
+  const SAY = {
+    opening: ['Opening the VPS', 'This takes a few seconds.'],
+    silent: ['The VPS does not answer', 'Check that Tailscale says Connected on this laptop. Agents on the VPS keep working without this window.'],
+    stopped: ['Luma on the VPS is not running', 'The server answers, but Luma on it does not. It may be restarting; if this stays, look at the Server page on the Laptop side.'],
+    refused: ['The VPS did not let this laptop in', 'Tailscale on this laptop is signed in with another account than the one Luma on the VPS accepts.'],
+  };
+  const [title, text] = SAY[q.get('why')] || SAY.silent, b = document.querySelector('button'), s = document.querySelector('[role=status]');
+  document.querySelector('h1').textContent = title; document.querySelector('p').textContent = text;
+  document.querySelector('.again').hidden = q.get('why') === 'opening';
+  b.onclick = async () => {
+    b.disabled = true; s.textContent = 'Trying…';
+    const ok = await window.lumaShell.retry().catch(() => false);
+    if (!ok) { b.disabled = false; s.textContent = 'Still no answer. Luma keeps trying.'; }
+  };
+</script>
+</body>
+</html>

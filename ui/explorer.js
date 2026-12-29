@@ -72,7 +72,7 @@ function xpItems({ p, dir, tray, onTag, enter, browse }) {
     browse && { icon: 'search', label: dir ? 'Browse this folder' : 'Browse its folder', run: browse },
     '-',
     ...(AWAY ? [ // from another device: what opens in here, and Download (ui/js/download.js)
-      !dir && (MD_EXT.test(p) || IMG_EXT.test(p)) && { icon: 'file', label: 'Open', run: () => openFile(p, '') },
+      !dir && xpPreviewable(p) && { icon: 'file', label: 'Open', run: () => openFile(p, '') },
       !dir && termItem(p),
       ...dlItems(p, dir),
       !dir && xpHtml(p) && S.meta?.cloudflared !== false && { icon: 'link', label: 'Open over the internet (Cloudflare)', run: () => openOnline(p, '', false) },

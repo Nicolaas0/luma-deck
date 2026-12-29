@@ -7,6 +7,11 @@
 // types a page does not load, anything outside fileRoots(), a link that leads out of the folder, and the deck's own data
 // folder (it holds the extension's pairing code, with which a page could start sessions).
 // Nothing here shares: no other device can reach it. "Open together" is server/lan-viewer.js.
+// Away: Luma runs on a server and is opened from the owner's other devices, where *.localhost would be that device. Then a page
+// has the address https://<this Luma's name>:<other port>/<random id>/, which `tailscale serve` passes on to a second listener
+// here (127.0.0.1, a fixed port). Another port is another origin, so it is as far from the deck as above. Only the owner's
+// Tailscale account gets in, as with the deck itself (allowed() in server/index.js), and the id is still needed. Pages opened
+// this way do share one origin with each other, so also their localStorage.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +25,7 @@ const TYPES = {
   '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.vtt': 'text/vtt; charset=utf-8', '.eot': 'application/vnd.ms-fontobject', '.glb': 'model/gltf-binary',
 };
 const HTML = /\.html?$/i;
+const bare = (host) => String(host || '').toLowerCase().replace(/:\d+$/, '');
 const MAX_PAGES = 40, MAX_SEEN = 500;
 const fold = process.platform === 'win32' ? (p) => p.toLowerCase() : (p) => p;
 const inside = (dir, p) => { const d = fold(path.resolve(dir)), f = fold(path.resolve(p)); return f === d || f.startsWith(d.endsWith(path.sep) ? d : d + path.sep); };
@@ -75,17 +81,23 @@ const IN_PAGE = Buffer.from(`\n<script>(${inPage.toString()})()</script>\n`);
 export class PageView {
   // roots(): the folders the deck may open. folders(): session and project folders, for the "/" of a page.
   // closed: never served. saved: files saved with a project; a page from there is served alone, without its neighbours.
-  constructor({ roots, folders, closed, saved, deckPort }) {
-    Object.assign(this, { roots, folders, closed, saved, deckPort });
-    this.server = null; this.port = 0; this.starting = null;
-    this.pages = new Map(); // id -> { id, file, base, solo, seen: file -> modified time as served, rev }
+  // away: null, or { host: the name Luma is opened with, user: the one account, port: for the second listener, door(): resolves to
+  // the https address that is passed on to that port, '' when there is none }.
+  constructor({ roots, folders, closed, saved, deckPort, away = null }) {
+    Object.assign(this, { roots, folders, closed, saved, deckPort, away });
+    this.port = 0; this.starting = null; this.startingAway = null;
+    this.pages = new Map(); // id -> { id, file, base, solo, away, seen: file -> modified time as served, rev }
   }
 
   start() {
-    return this.starting ||= new Promise((resolve, reject) => {
-      const server = http.createServer((req, res) => this.handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }));
-      server.once('error', (e) => { this.starting = null; reject(e); });
-      server.listen(0, '127.0.0.1', () => { server.on('error', () => {}); this.server = server; this.port = server.address().port; resolve(); });
+    return this.starting ||= this.listen(0, false).then((port) => { this.port = port; }).catch((e) => { this.starting = null; throw e; });
+  }
+  startAway() { return this.startingAway ||= this.listen(this.away.port, true).catch((e) => { this.startingAway = null; throw new Error(e.code === 'EADDRINUSE' ? `Port ${this.away.port}, which the pages need, is in use on the server` : e.message); }); }
+  listen(port, away) {
+    return new Promise((resolve, reject) => {
+      const server = http.createServer((req, res) => this.handle(req, res, away).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }));
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => { server.on('error', () => {}); resolve(server.address().port); });
     });
   }
 
@@ -100,21 +112,26 @@ export class PageView {
   }
 
   // file: an absolute path. The same file keeps its address while the deck runs, so its localStorage is still there.
-  async open(file) {
+  async open(file, away = false) {
     if (!HTML.test(file)) throw new Error('Only an HTML page opens in this viewer');
     const solo = inside(this.saved, file);
     if (!solo && (!this.roots().some((r) => inside(r, file)) || this.closed.some((d) => inside(d, file)))) throw new Error('That file is outside the folders the deck can open');
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`Not found: ${file}`);
-    await this.start();
+    let door = '';
+    if (away) {
+      door = await this.away.door();
+      if (!door) throw new Error(`No address for pages yet: tailscale serve --bg --https=8450 http://127.0.0.1:${this.away.port}`);
+      await this.startAway();
+    } else await this.start();
     let base = solo ? path.dirname(file) : this.baseFor(file);
     if (path.relative(base, file).split(path.sep).some((s) => s.startsWith('.'))) base = path.dirname(file); // a page in a dot folder: only that folder
-    let page = [...this.pages.values()].find((p) => p.file === file && p.base === base);
+    let page = [...this.pages.values()].find((p) => p.file === file && p.base === base && p.away === away);
     if (page) this.pages.delete(page.id); // back in at the end: the oldest go first
-    else page = { id: crypto.randomBytes(16).toString('hex'), file, base, solo, seen: new Map(), rev: 0 };
+    else page = { id: crypto.randomBytes(16).toString('hex'), file, base, solo, away, seen: new Map(), rev: 0 };
     this.pages.set(page.id, page);
     if (this.pages.size > MAX_PAGES) this.pages.delete(this.pages.keys().next().value);
-    const origin = `http://${page.id}.localhost:${this.port}`;
-    return { id: page.id, origin, url: `${origin}/${path.relative(base, file).split(path.sep).map(encodeURIComponent).join('/')}`, file, base, solo, rev: page.rev };
+    const origin = away ? door : `http://${page.id}.localhost:${this.port}`, root = away ? `${origin}/${page.id}/` : `${origin}/`;
+    return { id: page.id, origin, root, url: `${root}${path.relative(base, file).split(path.sep).map(encodeURIComponent).join('/')}`, file, base, solo, rev: page.rev };
   }
 
   // The open viewer asks every moment: rev goes up when a file the page has loaded was saved since.
@@ -130,19 +147,24 @@ export class PageView {
     return { rev: page.rev };
   }
 
-  async handle(req, res) {
+  async handle(req, res, away) {
     const head = {
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', // the id does not go out to a CDN
-      'Content-Security-Policy': `frame-ancestors 'self' http://localhost:${this.deckPort} http://127.0.0.1:${this.deckPort}`,
+      'Content-Security-Policy': `frame-ancestors 'self' ${away ? `https://${this.away.host}` : `http://localhost:${this.deckPort} http://127.0.0.1:${this.deckPort}`}`,
     };
     const no = (status, text) => { res.writeHead(status, { ...head, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(req.method === 'HEAD' ? undefined : text); };
-    const host = /^([0-9a-f]{32})\.localhost:(\d+)$/.exec(req.headers.host || '');
-    const page = host && Number(host[2]) === this.port && this.pages.get(host[1]);
-    if (!page) return no(404, 'Not found');
+    let id;
+    if (away) {
+      if (bare(req.headers.host) !== bare(this.away.host)) return no(404, 'Not found');
+      if (String(req.headers['tailscale-user-login'] || '').toLowerCase() !== this.away.user) return no(403, 'Not allowed');
+      id = /^\/([0-9a-f]{32})\//.exec(req.url)?.[1];
+    } else { const host = /^([0-9a-f]{32})\.localhost:(\d+)$/.exec(req.headers.host || ''); id = host && Number(host[2]) === this.port && host[1]; }
+    const page = id && this.pages.get(id);
+    if (!page || page.away !== away) return no(404, away ? 'This page is no longer open. Open it again from Luma.' : 'Not found');
     if (req.method !== 'GET' && req.method !== 'HEAD') return no(405, 'Read only');
     if (req.headers['sec-fetch-dest'] === 'serviceworker') return no(403, 'Not allowed');
     let parts;
-    try { parts = new URL(req.url, 'http://x').pathname.split('/').slice(1).map(decodeURIComponent); } catch { return no(400, 'Bad address'); }
+    try { parts = new URL(req.url, 'http://x').pathname.split('/').slice(away ? 2 : 1).map(decodeURIComponent); } catch { return no(400, 'Bad address'); }
     if (parts.at(-1) === '') parts[parts.length - 1] = 'index.html';
     const missing = () => no(404, `Not found: ${parts.join('/')}`);
     if (parts.some((s) => !s || s.startsWith('.') || /[\\/:\0]/.test(s))) return missing();

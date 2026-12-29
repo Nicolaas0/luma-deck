@@ -30,6 +30,9 @@ function serverArrived(s) {
     if (S.booted) notify(`${s.host}: ${svSay(a)}`, 'server');
   }
   if (S.view === 'server') paintServer();
+  syPaintButton();
+  // the desktop app's switch to the Luma on that server (electron/main.cjs); an address once found is kept while it does not answer
+  if (!s.local && (!s.host || s.about?.luma)) window.lumaShell?.setServer?.(s.host ? s.about.luma : '');
 }
 
 async function svDo(path, body, method = 'POST') {

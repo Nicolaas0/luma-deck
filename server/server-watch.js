@@ -36,6 +36,7 @@ const WATCH = (mark) => `export LC_ALL=C
 printf 'host=%s\\nuser=%s\\n' "$(hostname)" "$(id -un)"
 (. /etc/os-release && printf 'os=%s\\n' "$PRETTY_NAME") 2>/dev/null
 printf 'cores=%s\\n' "$(nproc)"
+command -v tailscale >/dev/null && printf 'serve=%s\\n' "$(timeout 5 tailscale serve status --json 2>/dev/null | tr -d ' \\t\\n')"
 echo ${mark}
 set -f
 while IFS= read -r line; do
@@ -66,7 +67,7 @@ printf '\\033]777;%s\\007' "$(tty)"
 cd ~; exec "\${SHELL:-/bin/sh}" -l
 `;
 // One plain word list for the shell at the other end, so no quote has to survive two shells and Windows.
-const carry = (script) => `sh -c "$(echo ${Buffer.from(script).toString('base64')} | base64 -d)"`;
+export const carry = (script) => `sh -c "$(echo ${Buffer.from(script).toString('base64')} | base64 -d)"`;
 
 // A shell that waits for a command: "-bash", "/bin/bash -l", "sh". "bash x.sh" is a program that runs.
 const PROMPT_RE = /^(-|\S*\/)?(ba|da|z|fi|k)?sh( -l)?$/;
@@ -80,6 +81,15 @@ export function fillCommand(file) {
     for (let i = 0; i < lines.length && !at; i++) { const m = /^(\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*=)\s*(""|'')?\s*$/.exec(lines[i]); if (m) at = `+${i + 1},${m[1].length + (m[2] ? 2 : 1)} `; }
   }
   return `nano -t ${at}${/^[\w./@:-]+$/.test(file) ? file : `'${file.replace(/'/g, "'\\''")}'`}`;
+}
+
+// Where the Luma on that server is opened from the owner's devices: what `tailscale serve` passes on to its port. '' when it does not.
+// Another port: the one for HTML pages (server/page-view.js).
+export function lumaAddress(json, port = 4310) {
+  try {
+    for (const [name, web] of Object.entries(JSON.parse(json).Web || {})) if (new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${port}/?$`).test(web.Handlers?.['/']?.Proxy)) return `https://${name.replace(/:443$/, '')}`;
+  } catch {}
+  return '';
 }
 
 // The names in ~/.ssh/config that can be used as they are (no patterns).
@@ -217,7 +227,7 @@ export class ServerWatch extends EventEmitter {
     c.child.on('close', () => end(c.err.trim().split(/\r?\n/).pop() || 'The connection was closed'));
     c.wait = () => new Promise((yes, no) => { c.waiting.push({ yes, no, timer: setTimeout(() => end('No answer from the server'), this.ms.answer) }); });
     // the first answer comes unasked: who it is
-    c.hello = c.wait().then((lines) => { this.about = Object.fromEntries(lines.map((l) => l.split(/=(.*)/s)).filter((x) => x.length > 1).map(([k, v]) => [k, v])); });
+    c.hello = c.wait().then((lines) => { this.about = Object.fromEntries(lines.map((l) => l.split(/=(.*)/s)).filter((x) => x.length > 1).map(([k, v]) => [k, v])); if ('serve' in this.about) { this.about.luma = lumaAddress(this.about.serve); delete this.about.serve; } });
     c.hello.catch(() => {});
     return c;
   }

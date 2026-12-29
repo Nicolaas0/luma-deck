@@ -2,13 +2,15 @@
 // It starts the deck server if it is not running yet, shows the UI in a frameless window whose top
 // bar the page draws itself (VS Code style, Windows keeps only minimise / maximise / close), and
 // sits in the tray when the window is closed so running sessions carry on.
+// The Luma on the owner's server is a second window of the same app, one shown at a time: see "two places" below.
 //   npm run app                         open (what the Start menu / desktop shortcut runs)
 //   electron . --install-shortcuts      make the Start menu and desktop shortcuts (npm run shortcut)
 //   electron . --remove-shortcuts       delete them
-const { app, BrowserWindow, Tray, Menu, shell, ipcMain, screen, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, ipcMain, screen, dialog, Notification } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { FarWatch } = require('./far.cjs');
 const { LOGOS, AUMID, savedLogo, iconFor, updateShortcuts } = require('./logo.cjs'); // AUMID = taskbar identity: pins, grouping and notifications all use it
 
 const ROOT = path.resolve(__dirname, '..');
@@ -59,7 +61,11 @@ function watchStray() { dropStray(); try { fs.watch(MENU, (ev, name) => { if (na
 
 // ---- one window, one app ---------------------------------------------------------------------
 if (!app.requestSingleInstanceLock()) { app.exit(0); return; } // already open: that one shows its window
-let win = null, tray = null, server = null, quitting = false, ready = false;
+let tray = null, server = null, quitting = false, ready = false;
+const wins = { laptop: null, server: null }; // one window per place; front() is the one that shows
+let place = 'laptop';
+const front = () => { const w = wins[place]; return w && !w.isDestroyed() ? w : null; };
+const placeOf = (sender) => Object.keys(wins).find((k) => wins[k] && !wins[k].isDestroyed() && wins[k].webContents === sender) || '';
 app.on('second-instance', () => { if (ready) showWindow(); });
 
 // ---- server ------------------------------------------------------------------------------------
@@ -106,15 +112,16 @@ async function ensureServer() {
 // ---- window ------------------------------------------------------------------------------------
 function readState() { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return {}; } }
 function saveState() {
-  if (!win || win.isDestroyed()) return;
-  const s = { ...readState(), bounds: win.getNormalBounds(), maximized: win.isMaximized() };
+  const win = front(); if (!win) return;
+  const s = { ...readState(), bounds: win.getNormalBounds(), maximized: win.isMaximized(), place };
   try { fs.writeFileSync(STATE, JSON.stringify(s, null, 2)); } catch {}
 }
 function onScreen(b) {
   return b && screen.getAllDisplays().some(({ workArea: w }) => b.x < w.x + w.width - 80 && b.x + b.width > w.x + 80 && b.y >= w.y - 8 && b.y < w.y + w.height - 80);
 }
 
-function createWindow() {
+// where: 'laptop' (the server this app starts) or 'server' (the Luma on the owner's server, over Tailscale)
+function createWindow(where) {
   const st = readState();
   // First run: 1440 × 900, or maximised on a screen too small for that (a 1366 × 768 laptop).
   if (!onScreen(st.bounds)) {
@@ -122,25 +129,32 @@ function createWindow() {
     if (wa.width < 1500 || wa.height < 940) st.maximized = true;
   }
   const b = onScreen(st.bounds) ? st.bounds : { width: 1440, height: 900 };
-  win = new BrowserWindow({
+  const win = wins[where] = new BrowserWindow({
     ...b, minWidth: 760, minHeight: 520, show: false, title: 'Luma', icon: ICON,
     backgroundColor: barFor(st.theme, st.barColor, st.barSymbol).color,
     titleBarStyle: 'hidden',
     titleBarOverlay: { ...barFor(st.theme, st.barColor, st.barSymbol), height: BAR_H },
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, additionalArguments: [`--luma-place=${where}`, `--luma-look=${encodeURIComponent(JSON.stringify(st.look || {}))}`] },
   });
-  setAppDetails();
+  setAppDetails(win);
   // Shown on first paint; the fallbacks cover a page that never reports ready (seen on Windows).
-  const reveal = () => { if (win && !win.isDestroyed() && !win.isVisible() && !quitting) { if (st.maximized) win.maximize(); else win.show(); win.focus(); log('window shown'); } };
+  let shown = false; win.once('show', () => { shown = true; }); // once: closed to the tray right after it opened, it stays there
+  const reveal = () => { if (!shown && win === front() && !win.isVisible() && !quitting) { if (st.maximized) win.maximize(); else win.show(); win.focus(); log('window shown'); } };
   win.once('ready-to-show', () => { log('ready-to-show'); reveal(); });
   win.webContents.once('did-finish-load', () => { log('did-finish-load'); setTimeout(reveal, 300); });
-  win.webContents.on('did-fail-load', (e, code, desc, url) => log(`did-fail-load ${code} ${desc} ${url}`));
+  win.webContents.on('did-fail-load', (e, code, desc, url, main) => { log(`did-fail-load ${code} ${desc} ${url}`); if (where === 'server' && main && code !== -3) offline('silent'); }); // -3: another load took over
   win.webContents.on('render-process-gone', (e, d) => log(`renderer gone: ${d.reason}`));
   setTimeout(reveal, 5000);
-  win.loadURL(URL);
+  if (where === 'server') {
+    win.webContents.on('did-navigate', (e, url, code) => { if (code >= 400) offline(code === 403 ? 'refused' : 'stopped'); else if (url.startsWith('https:')) away = ''; });
+    win.on('hide', () => releaseLater()); win.on('show', () => clearTimeout(release));
+    // the bar with the switch at once, and Luma over it when it comes
+    win.webContents.once('did-finish-load', () => openServer());
+    win.loadFile(path.join(__dirname, 'offline.html'), offlineQuery('opening')).catch(() => {});
+  } else win.loadURL(URL);
 
   // Deck pages stay in the app (a file opened "in a new tab" gets its own plain window); the web goes to the browser.
-  const ours = (u) => u.startsWith(URL) || u.startsWith(`http://127.0.0.1:${PORT}/`);
+  const ours = (u) => (where === 'server' ? u.startsWith(`${serverUrl}/`) : u.startsWith(URL) || u.startsWith(`http://127.0.0.1:${PORT}/`));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (ours(url)) return { action: 'allow', overrideBrowserWindowOptions: { icon: ICON, autoHideMenuBar: true, width: 1100, height: 800 } };
     if (/^https?:|^mailto:/.test(url)) shell.openExternal(url);
@@ -161,23 +175,109 @@ function createWindow() {
       try { fs.writeFileSync(STATE, JSON.stringify({ ...s, trayHinted: true }, null, 2)); } catch {}
     }
   });
+  return win;
 }
 // Pinning the running window to the taskbar relaunches the app, not bare Electron, with the current logo.
-function setAppDetails() {
+function setAppDetails(win) {
   win.setAppDetails({ appId: AUMID, appIconPath: ICON, appIconIndex: 0, relaunchCommand: `"${process.execPath}" "${ROOT}"`, relaunchDisplayName: 'Luma' });
 }
 function showWindow() {
-  if (!win || win.isDestroyed()) return createWindow();
+  const win = front(); if (!win) return createWindow(place);
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
 }
+
+// ---- two places --------------------------------------------------------------------------------
+// The Luma on this computer and the one on the owner's server are two servers with their own sessions and inbox. Each has its own
+// window here, at the same spot. The server's page is loaded only while it is looked at: a minute after it is hidden it goes, with its
+// memory, and comes back where it was. far.cjs listens meanwhile, for the dot on the switch and the notifications. The switch itself is
+// drawn by preload.cjs, not by the page: it is there whatever version the server runs, and when the server does not answer. The address
+// is found by the Server page (server/server-watch.js) and kept in window.json.
+const SERVER_URL = /^https:\/\/[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,4}\.ts\.net(:\d{1,5})?$/; // Tailscale names only
+const RELEASE_MS = Number(process.env.LUMA_RELEASE_MS) || 60000;
+let serverUrl = SERVER_URL.test(readState().serverUrl) ? readState().serverUrl : '';
+let away = '', release = null, farAt = ''; // away: why the server's window shows offline.html, '' when it does not. farAt: where its page was
+let waitingHere = 0;
+const shownNews = new Set(); // Electron drops the click of a notification nobody holds on to
+const farLoaded = () => !!wins.server && !wins.server.isDestroyed();
+const far = new FarWatch({
+  change: () => { tellPlaces(); if (!far.away && away && farLoaded()) openServer(); }, // it answers again: the page instead of offline.html
+  // the page notifies by itself while it is loaded
+  news: ({ title, body, id }) => {
+    if (farLoaded() && !away) return;
+    const n = new Notification({ title, body, icon: ICON });
+    shownNews.add(n); n.on('close', () => shownNews.delete(n));
+    n.on('click', () => { shownNews.delete(n); if (id) farAt = `${serverUrl}/#inbox/${encodeURIComponent(id)}`; goTo('server'); });
+    n.show();
+  },
+});
+
+function tellPlaces() {
+  for (const k of Object.keys(wins)) if (wins[k] && !wins[k].isDestroyed()) wins[k].webContents.send('luma:places', { place: k, server: !!serverUrl, waiting: { laptop: waitingHere, server: far.waiting }, away: far.away });
+}
+function openServer() { if (farLoaded()) wins.server.loadURL(farAt.startsWith(`${serverUrl}/`) ? farAt : `${serverUrl}/`).catch(() => {}); } // a failure arrives as did-fail-load
+function offlineQuery(why) { const { look = {}, theme } = readState(); return { query: { why, palette: look.palette || '', theme: look.theme || theme || 'light' } }; }
+function offline(why) {
+  if (quitting || !farLoaded()) return;
+  away = why;
+  wins.server.loadFile(path.join(__dirname, 'offline.html'), offlineQuery(why)).catch(() => {});
+  far.connect().then((ok) => { if (ok) setTimeout(() => { if (away) openServer(); }, 3000); }); // it tries again until it answers; change() above then opens the page
+}
+// Not while something typed there would be lost: then it looks again a minute later.
+const TYPED = `!!(document.querySelector('#ns-task')?.value.trim() || document.querySelector('#home')?._ns?.tray.items.length || [...document.querySelectorAll('#session-detail textarea')].some((x) => x.value.trim())
+  || document.querySelector('dialog[open]') || (typeof S === 'object' && (S.crewDirty || S.teamDirty || S.projectDirty)))`;
+function releaseLater() { clearTimeout(release); if (!quitting) release = setTimeout(releaseServer, RELEASE_MS); }
+async function releaseServer() {
+  const w = wins.server; if (!farLoaded() || w.isVisible()) return;
+  const typed = !away && await Promise.race([w.webContents.executeJavaScript(TYPED), new Promise((r) => setTimeout(r, 3000, true))]).catch(() => false);
+  if (w.isDestroyed() || w.isVisible() || quitting) return;
+  if (typed) return releaseLater();
+  if (!away) farAt = w.webContents.getURL();
+  w.destroy(); wins.server = null; log('server page released');
+}
+function goTo(where) {
+  if (!(where in wins) || (where === 'server' && !serverUrl)) return;
+  const from = front();
+  if (where === place && from) return showWindow();
+  place = where;
+  const to = front() || createWindow(where);
+  if (from) {
+    const b = from.getNormalBounds();
+    if (to.isMaximized() && !from.isMaximized()) to.unmaximize();
+    to.setBounds(b); if (JSON.stringify(to.getNormalBounds()) !== JSON.stringify(b)) to.setBounds(b); // twice: a move to a screen with another scale changes the size
+    if (from.isMaximized()) to.maximize();
+  }
+  showWindow();
+  if (from) from.hide();
+  saveState();
+}
+function setServer(url) {
+  if (url === serverUrl || (url && !SERVER_URL.test(url))) return;
+  serverUrl = url; away = ''; farAt = '';
+  try { fs.writeFileSync(STATE, JSON.stringify({ ...readState(), serverUrl }, null, 2)); } catch {}
+  if (!url) { goTo('laptop'); if (farLoaded()) wins.server.destroy(); wins.server = null; } else openServer();
+  far.watch(url);
+  tellPlaces();
+}
+ipcMain.on('luma:places', (ev) => { if (placeOf(ev.sender)) tellPlaces(); });
+ipcMain.on('luma:go', (ev, where) => { if (placeOf(ev.sender)) goTo(String(where)); });
+ipcMain.on('luma:server', (ev, url) => { if (placeOf(ev.sender) === 'laptop') setServer(String(url)); });
+ipcMain.on('luma:waiting', (ev, n) => { if (placeOf(ev.sender) === 'laptop') { waitingHere = Math.max(0, Math.floor(Number(n)) || 0); tellPlaces(); } });
+ipcMain.handle('luma:retry', (ev) => (placeOf(ev.sender) === 'server' ? far.connect().then((ok) => { if (ok && away) openServer(); return ok; }) : false));
+// How the laptop's Luma looks, so the server's starts out the same (preload.cjs).
+ipcMain.on('luma:look', (ev, look) => {
+  if (placeOf(ev.sender) !== 'laptop') return;
+  const word = (v) => (/^[a-z-]{1,40}$/.test(v) ? v : '');
+  try { fs.writeFileSync(STATE, JSON.stringify({ ...readState(), look: { palette: word(look?.palette), theme: word(look?.theme) } }, null, 2)); } catch {}
+});
 
 // The page reports its theme so the window buttons match the bar.
 ipcMain.on('luma:theme', (ev, theme, color, symbolColor) => {
   const t = theme === 'dark' ? 'dark' : 'light';
   const bar = barFor(t, color, symbolColor);
-  const w = BrowserWindow.fromWebContents(ev.sender);
-  if (w && w === win) { win.setTitleBarOverlay({ ...bar, height: BAR_H }); win.setBackgroundColor(bar.color); }
+  const k = placeOf(ev.sender); if (!k) return;
+  wins[k].setTitleBarOverlay({ ...bar, height: BAR_H }); wins[k].setBackgroundColor(bar.color);
+  if (k !== 'laptop') return;
   try { fs.writeFileSync(STATE, JSON.stringify({ ...readState(), theme: t, barColor: bar.color, barSymbol: bar.symbolColor }, null, 2)); } catch {}
 });
 
@@ -193,13 +293,13 @@ function applyLogo(id) {
   if (id === logo) return;
   logo = id; ICON = iconFor(id);
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.setIcon(ICON);
-  if (win && !win.isDestroyed()) setAppDetails();
+  for (const w of Object.values(wins)) if (w && !w.isDestroyed()) setAppDetails(w);
   if (tray) tray.setImage(ICON);
   syncShortcuts();
 }
 // The page sends the logo after load and after every change in Settings.
 ipcMain.on('luma:logo', (ev, id) => {
-  if (BrowserWindow.fromWebContents(ev.sender) !== win || !LOGOS.includes(id)) return;
+  if (placeOf(ev.sender) !== 'laptop' || !LOGOS.includes(id)) return;
   applyLogo(id);
 });
 
@@ -207,7 +307,7 @@ ipcMain.on('luma:logo', (ev, id) => {
 async function quit() {
   const n = server ? await runningSessions() : 0;
   if (n) {
-    const { response } = await dialog.showMessageBox(win && win.isVisible() ? win : null, {
+    const { response } = await dialog.showMessageBox(front()?.isVisible() ? front() : null, {
       type: 'question', title: 'Luma', buttons: ['Quit and stop them', 'Cancel'], defaultId: 1, cancelId: 1,
       message: `${n} session${n === 1 ? ' is' : 's are'} still running.`, detail: 'Quitting Luma stops the server, and the sessions with it. They can be resumed later.',
     });
@@ -237,8 +337,8 @@ async function restartApp() {
   app.relaunch();
   app.exit(0);
 }
-ipcMain.on('luma:show', (ev) => { if (BrowserWindow.fromWebContents(ev.sender) === win) showWindow(); });
-ipcMain.on('luma:restart-app', (ev) => { if (BrowserWindow.fromWebContents(ev.sender) === win) restartApp(); });
+ipcMain.on('luma:show', (ev) => { const k = placeOf(ev.sender); if (k) goTo(k); }); // a clicked notification: to the place it came from
+ipcMain.on('luma:restart-app', (ev) => { if (placeOf(ev.sender) === 'laptop') restartApp(); });
 
 function makeTray() {
   tray = new Tray(ICON);
@@ -266,7 +366,10 @@ app.whenReady().then(async () => {
     shell.openPath(path.join(DATA_DIR, 'server.log'));
     return app.exit(1);
   }
-  createWindow();
+  if (serverUrl && readState().place === 'server') place = 'server';
+  createWindow('laptop');
+  if (place === 'server') createWindow('server');
+  if (serverUrl) far.watch(serverUrl);
   ready = true;
 });
 app.on('window-all-closed', () => {}); // stay in the tray

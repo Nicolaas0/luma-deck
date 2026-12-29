@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Store, lean, leanReview } from './store.js';
 import { SessionManager } from './runner.js';
@@ -18,7 +18,8 @@ import { planDownload, sendDownload } from './download.js';
 import { LanViewer, findCloudflared } from './lan-viewer.js';
 import { PageView } from './page-view.js';
 import { LiveBrowser } from './browser.js';
-import { ServerWatch, fillCommand } from './server-watch.js';
+import { ServerWatch, fillCommand, lumaAddress } from './server-watch.js';
+import { ProjectSync } from './sync.js';
 import { ExtensionLink, extensionState, extensionSend } from './extension.js';
 import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
@@ -164,6 +165,10 @@ if (serverWatch) {
   setTimeout(() => serverWatch.start(), 3000);
   process.on('exit', () => serverWatch.stop());
 }
+// Sync all projects (server/sync.js): this computer and that server, so not in the Luma that runs on the server.
+const addProject = (body) => { const out = store.upsertProject(sanitiseProject({ ...body, id: undefined })); autoLogo(store, out, { dir: PROJECTS_DIR }); return out; };
+const projectSync = serverWatch && !serverWatch.local ? new ProjectSync(store, { dataDir: DATA_DIR, watch: serverWatch, addProject, root: ROOT }) : null;
+projectSync?.on('change', (s) => broadcast('sync', s));
 // Plans (server/plans.js): a file in a watched plans/ folder changed; the page reads that folder again.
 const planWatch = new PlanWatcher((dir) => broadcast('plans', { dir: dirKey(dir) }));
 process.on('exit', () => devServers.stopAll());
@@ -350,15 +355,23 @@ lan.noteFor = (dir) => {
   }
   return out.sort((a, b) => b.at - a.at).slice(0, 5);
 };
-// The HTML viewer inside Luma (server/page-view.js): the page runs on an address of its own, on this computer only.
+// What `tailscale serve` passes on, asked anew each time: an address added while Luma runs counts at once.
+const servedByTailscale = () => new Promise((yes) => {
+  if (process.env.LUMA_SSH_FAKE) return fs.readFile(path.join(path.dirname(process.env.LUMA_SSH_FAKE), 'serve.json'), 'utf8', (_, t) => yes(t || ''));
+  execFile('tailscale', ['serve', 'status', '--json'], { timeout: 5000, windowsHide: true }, (_, out) => yes(out || ''));
+});
+const PAGES_PORT = Number(process.env.LUMA_PAGES_PORT) || PORT + 1;
+// The HTML viewer inside Luma (server/page-view.js): the page runs on an address of its own, on this computer only, or for the
+// owner's own devices when Luma runs on a server.
 const pageView = new PageView({
   deckPort: PORT, roots: fileRoots, saved: PROJECTS_DIR, closed: [DATA_DIR, path.join(ROOT, 'data')],
   folders: () => [...new Set([store.settings.defaultCwd, ...store.projects.map((p) => p.cwd), ...store.sessions.map((s) => s.cwd)])],
+  away: REMOTE_HOST && REMOTE_USER ? { host: REMOTE_HOST, user: REMOTE_USER, port: PAGES_PORT, door: async () => lumaAddress(await servedByTailscale(), PAGES_PORT) } : null,
 });
-function openPage(body) {
+function openPage(body, remote) {
   const file = resolveLinked(body.path, body.cwd);
   if (!file) throw new Error('No file given');
-  return pageView.open(file);
+  return pageView.open(file, remote);
 }
 // The Chrome extension (server/extension.js): its pairing code, shown in Settings.
 const extension = new ExtensionLink(DATA_DIR, path.join(ROOT, 'chrome-extension'));
@@ -397,10 +410,7 @@ route('GET', '/api/usage', () => planUsage());
 route('POST', '/api/usage/refresh', () => planUsage({ force: true }));
 // The computer's memory, for the footer. macOS counts its file cache as used, so there the number says nothing: none is sent.
 route('GET', '/api/memory', () => (process.platform === 'darwin' ? {} : { total: os.totalmem(), free: os.freemem() }));
-route('POST', '/api/page-view', ({ body, remote }) => {
-  if (remote) throw new Error('Pages open live only on the computer Luma runs on. From here, download it.'); // its *.localhost address
-  return openPage(body);
-});
+route('POST', '/api/page-view', ({ body, remote }) => openPage(body, remote));
 route('GET', '/api/page-view/:id', ({ params }) => pageView.state(params.id));
 route('GET', '/api/lan-view', () => lan.status());
 route('POST', '/api/lan-view', ({ body }) => shareOnLan(body));
@@ -444,6 +454,12 @@ route('POST', '/api/server/term/paste', ({ body }) => {
 });
 route('POST', '/api/server/term/size', ({ body }) => watched().sizeTerm(body));
 route('POST', '/api/server/term/close', () => watched().closeTerm());
+const syncing = () => { if (!projectSync) throw new Error('Projects are synced from the Luma on your own computer'); return projectSync; };
+route('GET', '/api/sync', () => syncing().public(true));
+route('GET', '/api/sync/file', ({ query }) => syncing().file(query.get('key'), query.get('name')));
+route('POST', '/api/sync/check', () => syncing().check());
+route('POST', '/api/sync/pull', ({ body }) => syncing().pull(body.keys, body.picks));
+route('POST', '/api/sync/undo', () => syncing().undo());
 route('POST', '/api/mcp/scan', () => mcp.scan());
 route('POST', '/api/mcp/logo', ({ body }) => mcp.setCustomLogo(body.name, body.data));
 route('POST', '/api/mcp/logo/fetch', ({ body }) => mcp.fetchLogo(body.name));
@@ -488,6 +504,7 @@ route('GET', '/api/state', () => ({
   update: updater.public(),
   browser: browserState(),
   server: serverWatch?.public() || null,
+  sync: projectSync?.public() || null,
   discord: discord.public(),
   meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32', cloudflared: !!findCloudflared() },
 }));
@@ -548,7 +565,7 @@ route('DELETE', '/api/teams/:id', ({ params }) => { store.deleteTeam(params.id);
 // Projects (server/projects.js). The list comes with /api/state and the `projects` event; files save at once, not with the form.
 const projectOr404 = (id) => { const p = store.projects.find((x) => x.id === id); if (!p) throw new Error('No such project'); return p; };
 // A new project and a changed working folder look for a logo there (v2 2.2; an upload or the owner's Initials stay).
-route('POST', '/api/projects', ({ body }) => { const out = store.upsertProject(sanitiseProject({ ...body, id: undefined })); autoLogo(store, out, { dir: PROJECTS_DIR }); return out; });
+route('POST', '/api/projects', ({ body }) => addProject(body));
 route('PUT', '/api/projects/:id', ({ params, body }) => {
   const was = projectOr404(params.id).cwd || '';
   const out = store.upsertProject(sanitiseProject({ ...body, id: params.id }));

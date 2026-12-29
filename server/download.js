@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { outsideFiles } from './lan-viewer.js';
 
-const SKIP = /^(\.git|node_modules|\.ssh|\.credentials\.json|\.env(?!\.(example|sample|template)$)(\..*)?)$/i;
+export const SKIP = /^(\.git|node_modules|\.ssh|\.credentials\.json|\.env(?!\.(example|sample|template)$)(\..*)?)$/i;
 const MAX_FILES = 60000, MAX_BYTES = 3.5 * 1024 ** 3; // the plain zip format ends at 65,535 files and 4 GB
 
 async function walk(dir, out) {

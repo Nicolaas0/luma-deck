@@ -14,6 +14,7 @@ async function boot() {
   }
   setupNotNeeded();
   if (st.browser) browserArrived(st.browser); // a server from before it sends none: no button
+  if (st.sync) syncArrived(st.sync);
   if (st.server) serverArrived(st.server);
   renderBadges(); renderSessions(); renderExternal(); initTitlebar(); applyBrand(); // logo + accent from the saved settings (ui/settings.js)
   S.booted = true;

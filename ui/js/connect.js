@@ -62,6 +62,7 @@ function connect() {
   es.addEventListener('update', (e) => updateArrived(JSON.parse(e.data))); // ui/js/update.js: a newer Luma
   es.addEventListener('browser', (e) => browserArrived(JSON.parse(e.data))); // ui/js/browser.js: the live browser
   es.addEventListener('server', (e) => serverArrived(JSON.parse(e.data))); // ui/js/server.js: the owner's server
+  es.addEventListener('sync', (e) => syncArrived(JSON.parse(e.data))); // ui/js/sync.js: projects from the owner's server
   es.addEventListener('discord', (e) => { S.discord = JSON.parse(e.data); if (S.view === 'settings') dcPaint(); }); // Settings > Discord
   es.addEventListener('mcp', (e) => { S.mcp = JSON.parse(e.data); if (S.view === 'settings') renderSettings(); if (S.view === 'sessions' && S.sel.session) scheduleLog(); });
   es.addEventListener('session-deleted', (e) => { const { id } = JSON.parse(e.data); S.sessions = S.sessions.filter((s) => s.id !== id); if (S.sel.session === id) S.sel.session = null; renderSessions(); renderBadges(); });

@@ -131,11 +131,8 @@ function backtrack(trace, n, m) {
   return ops.reverse();
 }
 
-// Unified hunks with CONTEXT lines around each change. Lines: [type, text]; numbering is
-// rebuilt in the browser from oldStart/newStart (1-based).
-export function diffText(before, after) {
-  const a = splitLines(before), b = splitLines(after);
-  if (a.length > MAX_LINES || b.length > MAX_LINES) return { tooBig: true };
+// The ops for two lists (of lines, or of words). rewritten: too different to follow, so all of one out and all of the other in.
+export function listOps(a, b) {
   // Common head and tail are cut first, so Myers only sees the middle.
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
@@ -149,6 +146,15 @@ export function diffText(before, after) {
   for (let i = 0; i < head; i++) ops.push([' ', i, i]);
   for (const o of mid) ops.push(o[0] === ' ' ? [' ', o[1] + head, o[2] + head] : [o[0], o[1] + head]);
   for (let i = 0; i < tail; i++) ops.push([' ', a.length - tail + i, b.length - tail + i]);
+  return { ops, rewritten };
+}
+
+// Unified hunks with CONTEXT lines around each change. Lines: [type, text]; numbering is
+// rebuilt in the browser from oldStart/newStart (1-based).
+export function diffText(before, after) {
+  const a = splitLines(before), b = splitLines(after);
+  if (a.length > MAX_LINES || b.length > MAX_LINES) return { tooBig: true };
+  const { ops, rewritten } = listOps(a, b);
 
   let added = 0, removed = 0;
   const hunks = [];
