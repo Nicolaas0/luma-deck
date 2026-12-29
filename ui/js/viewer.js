@@ -45,7 +45,7 @@ function attachZoom(d) {
 // Opens the file in the computer's own app (an HTML page in the browser, a PDF in its reader), or with
 // reveal selects it in Explorer. The server only does this for the folders it serves files from.
 async function openOnComputer(p, cwd, reveal) {
-  if (AWAY) return download(p, cwd);
+  if (AWAY) return isEnvFile(p) && !reveal && termHere() ? fillInTerm(p, cwd) : download(p, cwd); // a .env an aura links to: the terminal, ready to fill in
   try {
     const r = await api('POST', '/api/open-file', { path: p, cwd, reveal: !!reveal });
     const html = !r.revealed && /\.html?$/i.test(r.path || '');

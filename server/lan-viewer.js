@@ -43,7 +43,7 @@ export function lanAddress() {
 }
 
 // cloudflared.exe: the usual install places first, since a deck started before the install has an old PATH.
-function findCloudflared() {
+export function findCloudflared() {
   const env = process.env, exe = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
   const spots = [
     env['ProgramFiles(x86)'] && path.join(env['ProgramFiles(x86)'], 'cloudflared', exe),

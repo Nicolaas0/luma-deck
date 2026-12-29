@@ -355,7 +355,7 @@ function chromeHtml() {
       <li><div class="sr-l"><b>Open the extensions page</b><small>Paste <span class="m">chrome://extensions</span> in Chrome's address bar and turn on Developer mode, top right.</small></div>
         <div class="sr-r"><button type="button" class="btn" id="ext-url">${ico('clipboard')}Copy address</button></div></li>
       <li><div class="sr-l"><b>Load the extension</b><small>Press Load unpacked and pick this folder.</small><span class="path" title="${esc(x?.folder || '')}"><bdi>${esc(x?.folder || '…')}</bdi></span></div>
-        <div class="sr-r"><button type="button" class="btn" id="ext-folder" ${x ? '' : 'disabled'}>${ico('folder')}Open</button></div></li>
+        ${AWAY ? '' : `<div class="sr-r"><button type="button" class="btn" id="ext-folder" ${x ? '' : 'disabled'}>${ico('folder')}Open</button></div>`}</li>
       <li><div class="sr-l"><b>Pair it with Luma</b><small>Paste this code in the extension's box. Only the extension with this code can send here.</small><span class="st-code" id="ext-key">${esc(x?.key || '…')}</span></div>
         <div class="sr-r"><button type="button" class="btn quiet" id="ext-renew">New code</button><button type="button" class="btn" id="ext-copy" ${x ? '' : 'disabled'}>${ico('clipboard')}Copy code</button></div></li>
     </ol>
@@ -364,7 +364,7 @@ function chromeHtml() {
 function wireChrome(box) {
   const copy = async (text, done, fail) => { try { await navigator.clipboard.writeText(text); toast(done); } catch { toast(fail, true); } };
   $('#ext-url', box).onclick = () => copy('chrome://extensions', 'Address copied.', 'Could not copy; type chrome://extensions in Chrome.');
-  $('#ext-folder', box).onclick = async () => { try { await api('POST', '/api/open-path', { path: S.extension.folder }); } catch (e) { toast(e.message, true); } };
+  if (!AWAY) $('#ext-folder', box).onclick = async () => { try { await api('POST', '/api/open-path', { path: S.extension.folder }); } catch (e) { toast(e.message, true); } };
   $('#ext-copy', box).onclick = () => copy(S.extension.key, 'Pairing code copied.', 'Could not copy; select the code and copy it.');
   $('#ext-renew', box).onclick = async () => {
     const a = await modal({ title: 'Make a new pairing code?', body: 'The extension stops working until you paste the new code in its box.', icon: 'lock',

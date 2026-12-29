@@ -109,7 +109,7 @@ async function openPage(p, cwd, hash = '') {
   const away = (fn) => () => fn(full, '');
   function more(b) {
     const at = b.getBoundingClientRect();
-    ctxMenu(at.right - 250, at.bottom + 4, AWAY ? [...dlItems(full, false), { icon: 'clipboard', label: 'Copy path', run: away(xpCopy) }, '-', { icon: 'link', label: 'Open over the internet', run: () => openOnline(full, '', false) }] : [
+    ctxMenu(at.right - 250, at.bottom + 4, AWAY ? [...dlItems(full, false), { icon: 'clipboard', label: 'Copy path', run: away(xpCopy) }, ...(S.meta?.cloudflared === false ? [] : ['-', { icon: 'link', label: 'Open over the internet', run: () => openOnline(full, '', false) }])] : [
       { icon: 'code', label: 'Open in VS Code', run: away(xpOpenCode) },
       { icon: 'folder', label: 'Show in folder', run: away(xpReveal) },
       { icon: 'clipboard', label: 'Copy path', run: away(xpCopy) },

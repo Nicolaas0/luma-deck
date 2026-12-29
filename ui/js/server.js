@@ -2,7 +2,7 @@
 // The numbers and the terminal's output come over /api/server/stream while this view shows; keys go back in order, one request
 // at a time. The terminal itself is xterm.js (ui/vendor/xterm), loaded when the view first opens. Its shell keeps running at the
 // other end while another view is open: coming back asks for what was missed.
-const SV = { es: null, xt: null, fit: null, id: '', end: 0, mute: 0, queue: '', sending: false, tab: 'term', shut: false, opening: false, seen: null, unit: '', log: '' };
+const SV = { es: null, xt: null, fit: null, id: '', end: 0, mute: 0, queue: '', sending: false, tab: 'term', hint: '', shut: false, opening: false, seen: null, unit: '', log: '' };
 const SV_ANSI = {
   dark: { black: '#3f3f46', red: '#ff8577', green: '#5fd6a2', yellow: '#e9bb45', blue: '#86b4e6', magenta: '#bba3dd', cyan: '#6fcfd6', white: '#d4d4d8', brightBlack: '#8b8b94', brightRed: '#ffa79c', brightGreen: '#8be3bd', brightYellow: '#f2d27f', brightBlue: '#aecdf0', brightMagenta: '#d3c2ea', brightCyan: '#9be0e5', brightWhite: '#fafafa' },
   light: { black: '#18181b', red: '#b42318', green: '#1a7446', yellow: '#855800', blue: '#1f5f9e', magenta: '#6b4a9c', cyan: '#0f6e77', white: '#71717a', brightBlack: '#52525b', brightRed: '#c9382b', brightGreen: '#23895a', brightYellow: '#9a6a08', brightBlue: '#2f74b8', brightMagenta: '#7f5db3', brightCyan: '#1c828c', brightWhite: '#3f3f46' },
@@ -48,18 +48,24 @@ function renderServer() {
         <select aria-label="Log of" hidden></select><span class="sv-note"></span>
         <button class="btn sm quiet" type="button" data-sv="shut" hidden>Close terminal</button>
       </div>
+      <div class="sv-hint" role="status" hidden></div>
+      <div class="sv-keys" role="group" aria-label="Keys a phone does not have" hidden>${SV_KEYS.map(([l, s, name]) => `<button class="btn sm" type="button" data-key="${s}"${name ? ` aria-label="${name}"` : ''}>${l}</button>`).join('')}</div>
       <div class="sv-stage"><div class="sv-term"></div><div class="sv-log" tabindex="0" role="log" aria-label="Log" hidden></div><div class="sv-over" hidden></div></div>
       <div class="lb-empty sv-none" hidden></div>
     </div>`;
     el.addEventListener('click', svClick);
+    $('.sv-keys', el).addEventListener('pointerdown', (e) => e.preventDefault()); // the keyboard of the phone stays open
     $('select', el).onchange = (e) => { SV.unit = e.target.value; SV.log = ''; svLog(); };
     new ResizeObserver(svFit).observe($('.sv-stage', el));
   }
   svWatch(); paintServer();
 }
 
+// What a phone's keyboard lacks (shown on a touch screen only): the label, what it sends, its name when the label is a sign
+const SV_KEYS = [['Ctrl+X', '\\u0018'], ['Ctrl+C', '\\u0003'], ['Esc', '\\u001b'], ['Tab', '\\t'], ['←', '\\u001b[D', 'Left'], ['↑', '\\u001b[A', 'Up'], ['↓', '\\u001b[B', 'Down'], ['→', '\\u001b[C', 'Right']];
 function svClick(ev) {
-  const b = ev.target.closest('[data-sv], [data-tab], [data-host]'); if (!b) return;
+  const b = ev.target.closest('[data-sv], [data-tab], [data-host], [data-key]'); if (!b) return;
+  if (b.dataset.key) { SV.xt?.input(JSON.parse(`"${b.dataset.key}"`)); SV.xt?.focus(); return; }
   if (b.dataset.host) { SV.shut = false; busy(b, true); svDo('', { host: b.dataset.host }, 'PUT').then(() => { busy(b, false); svWatch(true); }); return; }
   if (b.dataset.tab) { SV.tab = b.dataset.tab; paintServer(); if (SV.tab === 'log') svLog(); else { svFit(); SV.xt?.focus(); } return; }
   const k = b.dataset.sv;
@@ -69,8 +75,8 @@ function svClick(ev) {
   else if (k === 'more') {
     const r = b.getBoundingClientRect();
     ctxMenu(r.right - 230, r.bottom + 4, [
-      { icon: 'restart', label: 'Check now', run: () => svWatch(true) }, '-',
-      { icon: 'x', label: 'Choose another server', run: () => svDo('', { host: '' }, 'PUT') },
+      { icon: 'restart', label: 'Check now', run: () => svWatch(true) },
+      ...(S.server.local ? [] : ['-', { icon: 'x', label: 'Choose another server', run: () => svDo('', { host: '' }, 'PUT') }]),
     ], b);
   }
 }
@@ -124,6 +130,9 @@ function paintServer() {
   sel.hidden = !log || !units.length;
   set('.sv-note', log ? 'Last 200 lines' : t?.open && s.about?.user === 'root' ? 'You are root: a command runs at once and cannot be undone' : '');
   $('[data-sv="shut"]', el).hidden = log || !t?.open;
+  if (!t?.open && !SV.opening) SV.hint = '';
+  set('.sv-hint', esc(SV.hint)).hidden = log || !SV.hint;
+  $('.sv-keys', el).hidden = log || !t?.open;
   $('.sv-log', el).hidden = !log; $('.sv-term', el).hidden = log;
   const over = log || t?.open ? '' : SV.opening ? '<span class="lb-spin"></span>'
     : `<span>${esc(t ? t.error || 'The terminal is closed' : on ? 'The terminal is closed' : 'The terminal opens when the server answers')}</span>${on || t ? '<button class="btn sm" type="button" data-sv="open">Open terminal</button>' : ''}`;

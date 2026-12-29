@@ -15,10 +15,10 @@ import { pickFolder } from './pick-folder.js';
 import { isFolder } from './foldercard.js';
 import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
 import { planDownload, sendDownload } from './download.js';
-import { LanViewer } from './lan-viewer.js';
+import { LanViewer, findCloudflared } from './lan-viewer.js';
 import { PageView } from './page-view.js';
 import { LiveBrowser } from './browser.js';
-import { ServerWatch } from './server-watch.js';
+import { ServerWatch, fillCommand } from './server-watch.js';
 import { ExtensionLink, extensionState, extensionSend } from './extension.js';
 import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
@@ -157,7 +157,8 @@ updater.start();
 const discord = new DiscordPresence(store, { scrub: (t) => claude.scrub(t), offline: IN_TEMP });
 discord.on('change', (d) => broadcast('discord', d));
 // The Server page (server/server-watch.js): only on the owner's own computer, and never from a tool's copy unless ssh is played by a script.
-const serverWatch = REMOTE_HOST || (IN_TEMP && !process.env.LUMA_SSH_FAKE) ? null : new ServerWatch(DATA_DIR, { host: () => store.settings.serverHost || '', fake: process.env.LUMA_SSH_FAKE });
+const HERE = !!REMOTE_HOST && (process.platform === 'linux' || !!process.env.LUMA_SSH_FAKE); // Luma on a server: it watches that server itself
+const serverWatch = (REMOTE_HOST && !HERE) || (IN_TEMP && !process.env.LUMA_SSH_FAKE) ? null : new ServerWatch(DATA_DIR, { local: HERE, host: () => store.settings.serverHost || '', fake: process.env.LUMA_SSH_FAKE });
 if (serverWatch) {
   serverWatch.on('change', (s) => broadcast('server', s));
   setTimeout(() => serverWatch.start(), 3000);
@@ -420,7 +421,7 @@ route('PUT', '/api/browser/auras', ({ body }) => {
   return browserState();
 });
 // The Server page: which server, its log, and the terminal in it.
-const watched = () => { if (!serverWatch) throw new Error('The Server page works only on the computer that holds the SSH key'); return serverWatch; };
+const watched = () => { if (!serverWatch) throw new Error('There is no Server page here'); return serverWatch; };
 route('PUT', '/api/server', ({ body }) => {
   const w = watched(), host = String(body.host || '');
   if (host && !w.hosts().includes(host)) throw new Error('That server is not in your SSH config');
@@ -432,6 +433,15 @@ route('POST', '/api/server/clear', () => watched().clearAlerts());
 route('GET', '/api/server/log', ({ query }) => watched().log(query.get('unit')));
 route('POST', '/api/server/term', ({ body }) => watched().openTerm(body));
 route('POST', '/api/server/term/type', ({ body }) => watched().type(body.text));
+// { text }: a command from a message. { file, cwd }: a file to fill in, only where the terminal is on the computer the file is on.
+route('POST', '/api/server/term/paste', ({ body }) => {
+  const w = watched();
+  if (!body.file) return w.paste(body.text, body);
+  if (!w.local) throw new Error('That file is not on the server');
+  const file = path.isAbsolute(body.file) && fs.existsSync(body.file) ? path.resolve(body.file) : resolveLinked(body.file, body.cwd);
+  if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`Not found: ${body.file}`);
+  return w.paste(fillCommand(file), body);
+});
 route('POST', '/api/server/term/size', ({ body }) => watched().sizeTerm(body));
 route('POST', '/api/server/term/close', () => watched().closeTerm());
 route('POST', '/api/mcp/scan', () => mcp.scan());
@@ -479,7 +489,7 @@ route('GET', '/api/state', () => ({
   browser: browserState(),
   server: serverWatch?.public() || null,
   discord: discord.public(),
-  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32' },
+  meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32', cloudflared: !!findCloudflared() },
 }));
 
 // Opening a session also reads its steps and context size (the long-session mark) when they are not known or may have grown.

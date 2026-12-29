@@ -64,7 +64,7 @@ function devPane(el, p) {
     const pj = me(), g = info?.git;
     const sub = !pj.cwd ? 'No working folder; set one in Settings'
       : `<span class="mono">${esc(cwdLabel(pj.cwd))}</span>${g?.repo && !g.error ? ` · ${ico('branch')}<span class="mono">${esc(g.detached ? 'detached HEAD' : g.branch)}</span>` : ''}`;
-    const act = pj.cwd ? `<div class="btnrow head-act"><button class="btn" type="button" data-code>${ico('code')}Open in VS Code</button></div>` : '';
+    const act = pj.cwd && !AWAY ? `<div class="btnrow head-act"><button class="btn" type="button" data-code>${ico('code')}Open in VS Code</button></div>` : '';
     pjSet($('.pj-hwrap', root), pjHeadHtml(projLogo(pj, 40), pj.name, 'dev', sub, act));
   };
 
@@ -83,7 +83,8 @@ function devPane(el, p) {
           ${on ? `<span class="dv-run mono">npm run ${esc(d.script)}</span>`
             : `<select class="dv-sel" aria-label="Script to run">${info.scripts.map((s) => `<option value="${esc(s.name)}"${s.name === script ? ' selected' : ''}>npm run ${esc(s.name)}</option>`).join('')}</select>`}
           ${on ? `<button class="btn" type="button" data-stop>${ico('stop')}Stop</button>` : `<button class="btn primary" type="button" data-start>${ico('play')}Start</button>`}
-          ${on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${ico('external')}Open ${esc(d.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}
+          ${on && d.url && AWAY ? `<span class="dv-note">Runs on the server at <span class="mono">${esc(d.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span>. It does not open from this device.</span>` : ''}
+          ${on && d.url && !AWAY ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${ico('external')}Open ${esc(d.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}
           ${!on && d ? `<button class="btn quiet" type="button" data-clear>Clear output</button>` : ''}
         </div>
         ${cmd ? `<p class="dv-cmd mono" title="What this script runs">${esc(cmd)}</p>` : ''}`;

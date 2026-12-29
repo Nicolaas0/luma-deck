@@ -72,7 +72,7 @@ function mdInline(t, cwd, figs = false) {
   const keep = [];
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;
   // Inside backticks a path may hold spaces ("reports/Expected case SLS-08.md"), so test it with spaces stood in.
-  t = t.replace(/`([^`]+)`/g, (_, c) => hold(PATHISH.test(c.trim().replace(/ /g, '_')) ? linkHtml(`<code>${esc(c)}</code>`, c.trim(), cwd) : `<code>${esc(c)}</code>`));
+  t = t.replace(/`([^`]+)`/g, (_, c) => hold(PATHISH.test(c.trim().replace(/ /g, '_')) ? linkHtml(`<code>${esc(c)}</code>`, c.trim(), cwd) : `<code>${esc(c)}</code>${termBtn(c)}`));
   t = mergeFigures(t, cwd, keep, hold);
   t = t.replace(new RegExp(String.raw`!\[([^\]]*)\]` + MD_TARGET, 'g'), (_, alt, a, b) => hold(`\u0002${imgHtml(alt, a || b, cwd)}\u0003`));
   t = t.replace(new RegExp(String.raw`\[([^\]]+)\]` + MD_TARGET, 'g'), (_, label, a, b) => hold(linkHtml(inlineMarks(esc(label).replace(/\u0000(\d+)\u0000/g, (m, i) => keep[i])), a || b, cwd)));
@@ -109,7 +109,7 @@ function pairAcross(prev, next, after, cwd) {
 }
 function md(src, cwd = '') {
   const lines = String(src ?? '').split('\n');
-  let html = '', inCode = false, list = null, para = [], table = null, quote = [];
+  let html = '', inCode = false, code = '', lang = '', list = null, para = [], table = null, quote = [];
   const inline = (t) => mdInline(t, cwd);
   const flushPara = () => { if (para.length) { html += figRun(mdInline(para.join(' '), cwd, true)); para = []; } };
   const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
@@ -127,8 +127,8 @@ function md(src, cwd = '') {
   const flushAll = () => { flushPara(); closeList(); flushTable(); flushQuote(); };
   for (let li = 0; li < lines.length; li++) {
     const raw = lines[li];
-    if (/^\s*```/.test(raw)) { flushAll(); if (inCode) { html += '</code></pre>'; inCode = false; } else { html += '<pre><code>'; inCode = true; } continue; }
-    if (inCode) { html += esc(raw) + '\n'; continue; }
+    if (/^\s*```/.test(raw)) { flushAll(); if (inCode) { html += `</code></pre>${termBtn(code, lang)}`; inCode = false; } else { html += '<pre><code>'; inCode = true; code = ''; lang = raw.trim().slice(3).trim().split(/\s/)[0]; } continue; }
+    if (inCode) { html += esc(raw) + '\n'; code += raw + '\n'; continue; }
     if (/^\s*\|/.test(raw)) { if (!table) { flushPara(); closeList(); flushQuote(); table = []; } table.push(raw); continue; }
     flushTable();
     const q = raw.match(/^\s*>\s?(.*)/);

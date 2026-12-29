@@ -73,8 +73,9 @@ function xpItems({ p, dir, tray, onTag, enter, browse }) {
     '-',
     ...(AWAY ? [ // from another device: what opens in here, and Download (ui/js/download.js)
       !dir && (MD_EXT.test(p) || IMG_EXT.test(p)) && { icon: 'file', label: 'Open', run: () => openFile(p, '') },
+      !dir && termItem(p),
       ...dlItems(p, dir),
-      !dir && xpHtml(p) && { icon: 'link', label: 'Open over the internet (Cloudflare)', run: () => openOnline(p, '', false) },
+      !dir && xpHtml(p) && S.meta?.cloudflared !== false && { icon: 'link', label: 'Open over the internet (Cloudflare)', run: () => openOnline(p, '', false) },
     ] : [
     // A .md and an .html open in the deck's own viewers; Open in VS Code is the way to edit them.
     !dir && (MD_EXT.test(p) || xpHtml(p) ? { icon: 'file', label: 'Open', run: () => openFile(p, '') } : { icon: 'external', label: 'Open', run: () => xpOpen(p) }),
@@ -267,7 +268,7 @@ function openExplorer({ start, tray, back = null, browse = false }) {
   }
   function openRow(row) {
     const { p, dir } = info(row);
-    if (dir) go(p); else if (xpPreviewable(p)) openFile(p, ''); else if (AWAY) download(p); else xpOpenCode(p);
+    if (dir) go(p); else if (xpPreviewable(p)) openFile(p, ''); else if (isEnvFile(p) && termHere()) fillInTerm(p); else if (AWAY) download(p); else xpOpenCode(p);
   }
 
   list.addEventListener('click', (e) => {

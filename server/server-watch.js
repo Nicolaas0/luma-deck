@@ -7,7 +7,9 @@
 //    disk, a stopped service) becomes an alert, kept in data/server.json until the owner clears it.
 // 3. The terminal: a second connection (`ssh -tt`), so the other end makes the terminal and nothing has to be built here. Its
 //    size is set from the first connection. What is typed and shown is kept in memory only.
-// Not on a Luma that is itself opened from other devices (LUMA_TAILSCALE_HOST): index.js makes none there.
+// 4. A Luma that runs on a server and is opened from other devices (LUMA_TAILSCALE_HOST) watches that server itself (local):
+//    the same two scripts, run right here without ssh, with the rights of the user Luma runs as.
+// 5. A command from a message can be put in the terminal (paste). It is never run: the owner reads it and presses Enter.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -22,13 +24,14 @@ const DOWN_MS = 60_000;     // unreachable this long, and at least 3 times: it i
 const UNIT_MS = 30_000;     // a service that is down this long is an alert; a restart takes a second or two
 const DISK_FULL = 90, DISK_FINE = 85;
 const UNITS = ['luma', 'tailscaled']; // shown when the server has them
+const LOCAL = 'This server'; // the name of the one server when Luma watches the computer it runs on
 const KEEP = 256 * 1024;    // bytes of terminal output kept, for a page that comes back
 const MAX_ALERTS = 20;
 const HOST_RE = /^[\w][\w.@-]{0,99}$/, UNIT_RE = /^[\w][\w.@:-]{0,99}$/, TTY_RE = /^\/dev\/(pts\/\d+|tty\w+)$/;
 // what ssh says when the server is there but does not let us in: waiting does not help, and it is not down
 const REFUSED = /permission denied|host key verification failed|identification has changed|no such identity|bad configuration|unprotected private key|too many authentication/i;
 
-// Reads one line per question from stdin and ends every answer with the marker. Reads only, except `s`: the terminal's size.
+// Reads one line per question from stdin and ends every answer with the marker. Reads only, except `s`: the terminal's size. `p`: what runs in the terminal.
 const WATCH = (mark) => `export LC_ALL=C
 printf 'host=%s\\nuser=%s\\n' "$(hostname)" "$(id -un)"
 (. /etc/os-release && printf 'os=%s\\n' "$PRETTY_NAME") 2>/dev/null
@@ -52,6 +55,7 @@ while IFS= read -r line; do
     fi ;;
   l) journalctl -u "$2" -n 200 --no-pager -q -o short-unix 2>&1 ;;
   s) stty -F "$2" cols "$3" rows "$4" 2>&1 ;;
+  p) ps -o stat=,args= -t "\${2#/dev/}" 2>/dev/null ;;
   esac
   echo ${mark}
 done
@@ -63,6 +67,20 @@ cd ~; exec "\${SHELL:-/bin/sh}" -l
 `;
 // One plain word list for the shell at the other end, so no quote has to survive two shells and Windows.
 const carry = (script) => `sh -c "$(echo ${Buffer.from(script).toString('base64')} | base64 -d)"`;
+
+// A shell that waits for a command: "-bash", "/bin/bash -l", "sh". "bash x.sh" is a program that runs.
+const PROMPT_RE = /^(-|\S*\/)?(ba|da|z|fi|k)?sh( -l)?$/;
+
+// The command that opens a text file to fill in: nano, at the first name of a .env that has no value yet. -t: Ctrl+X saves and
+// closes, without asking.
+export function fillCommand(file) {
+  let at = '';
+  if (/(^|[\\/])\.env(\.[^\\/]+)?$|\.env$/i.test(file)) {
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length && !at; i++) { const m = /^(\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*=)\s*(""|'')?\s*$/.exec(lines[i]); if (m) at = `+${i + 1},${m[1].length + (m[2] ? 2 : 1)} `; }
+  }
+  return `nano -t ${at}${/^[\w./@:-]+$/.test(file) ? file : `'${file.replace(/'/g, "'\\''")}'`}`;
+}
 
 // The names in ~/.ssh/config that can be used as they are (no patterns).
 export function sshHosts(file) {
@@ -119,10 +137,11 @@ function sshProgram() {
 
 export class ServerWatch extends EventEmitter {
   // host: () => the picked name. fake: a script that plays ssh (tools/server-check.cjs), with its `config` beside it. times: for the check.
-  constructor(dataDir, { host, fake = '', times = {}, isOnline = online } = {}) {
+  // local: watch this computer instead, without ssh.
+  constructor(dataDir, { host, local = false, fake = '', times = {}, isOnline = online } = {}) {
     super();
     this.file = path.join(dataDir, 'server.json');
-    this.pick = host; this.fake = fake; this.isOnline = isOnline;
+    this.pick = host; this.local = local; this.fake = fake; this.isOnline = isOnline;
     this.ms = { live: LIVE_MS, idle: IDLE_MS, retry: RETRY_MS, answer: ANSWER_MS, down: DOWN_MS, unit: UNIT_MS, ...times };
     this.config = fake ? path.join(path.dirname(fake), 'config') : path.join(os.homedir(), '.ssh', 'config');
     try { this.kept = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.kept = {}; }
@@ -135,8 +154,8 @@ export class ServerWatch extends EventEmitter {
     this.phase = 'connecting'; this.error = ''; this.sample = null; this.about = null; this.was = null;
     this.fails = 0; this.failedAt = 0; this.unitDown = {};
   }
-  hosts() { return sshHosts(this.config); }
-  get host() { const h = this.pick(); return h && this.hosts().includes(h) ? h : ''; }
+  hosts() { return this.local ? [LOCAL] : sshHosts(this.config); }
+  get host() { if (this.local) return LOCAL; const h = this.pick(); return h && this.hosts().includes(h) ? h : ''; }
 
   start() { this.check(); }
   stop() {
@@ -153,7 +172,7 @@ export class ServerWatch extends EventEmitter {
     const host = this.host, t = this.term;
     const { _cpu, ...sample } = this.sample || {};
     return {
-      hosts: this.hosts(), host, phase: this.phase, error: this.error, about: this.about, sample: this.sample ? sample : null, at: this.at || 0,
+      hosts: this.hosts(), host, local: this.local, phase: this.phase, error: this.error, about: this.about, sample: this.sample ? sample : null, at: this.at || 0,
       alerts: host && this.kept.host === host ? this.kept.alerts || [] : [],
       term: t ? { id: t.id, open: !!t.child, code: t.code, error: t.error } : null,
     };
@@ -165,9 +184,17 @@ export class ServerWatch extends EventEmitter {
     const [cmd, pre] = this.fake ? [process.execPath, [this.fake]] : [sshProgram(), []];
     return spawn(cmd, [...pre, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=12', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', '-o', 'ForwardAgent=no', ...args], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   }
+  // The same script here, without ssh: `script` makes the terminal. What is typed has to show, also when stdin is a pipe.
+  here(script, term) {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(LUMA_|AGENT_CONSOLE_|PORT$)/.test(k)));
+    return term ? spawn('script', ['-qe', '--echo', 'always', '-c', carry(script), '/dev/null'], { env, stdio: ['pipe', 'pipe', 'pipe'] }) : spawn('sh', ['-c', script], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  }
+  run(host, script, term) {
+    return this.local && !this.fake ? this.here(script, term) : this.ssh([...(term ? ['-tt', '-e', 'none'] : ['-T']), host, carry(script)]);
+  }
   connect(host) {
     const mark = `@@${randomBytes(9).toString('hex')}`;
-    const c = this.conn = { child: this.ssh(['-T', host, carry(WATCH(mark))]), mark, text: '', err: '', waiting: [] };
+    const c = this.conn = { child: this.run(host, WATCH(mark)), mark, text: '', err: '', waiting: [] };
     const end = (why) => {
       if (c.dead) return; c.dead = true;
       if (this.conn === c) this.conn = null;
@@ -278,7 +305,7 @@ export class ServerWatch extends EventEmitter {
     if (this.term?.child) return this.public();
     const [c, r] = size(cols, rows);
     const t = this.term = { id: randomBytes(6).toString('hex'), child: null, code: null, error: '', tty: '', head: '', err: '', kept: [], bytes: 0, end: 0, size: `${c} ${r}` };
-    t.child = this.ssh(['-tt', '-e', 'none', host, carry(SHELL(c, r))]);
+    t.child = this.run(host, SHELL(c, r), true);
     t.child.stdout.on('data', (b) => this.shown(t, b));
     t.child.stderr.on('data', (b) => { t.err = (t.err + b).slice(-2000); });
     t.child.stdin.on('error', () => {});
@@ -288,7 +315,7 @@ export class ServerWatch extends EventEmitter {
       t.error = why || (code === 255 && !/^Connection to .* closed/.test(said) ? said || 'The connection was lost' : '');
       if (this.term === t) this.tell();
     };
-    t.child.on('error', (e) => over(null, e.code === 'ENOENT' ? 'ssh is not installed on this computer' : e.message));
+    t.child.on('error', (e) => over(null, e.code === 'ENOENT' ? `${this.local ? 'script' : 'ssh'} is not installed on this computer` : e.message));
     t.child.on('close', (code) => over(code));
     this.tell();
     return this.public();
@@ -317,6 +344,23 @@ export class ServerWatch extends EventEmitter {
     t.child.stdin.write(text);
     return { ok: true };
   }
+  // Puts a command at the prompt, in place of what was typed there. No Enter: the owner reads it first. Refused while a program
+  // runs in the terminal, which would take it as its own input.
+  async paste(text, want) {
+    const line = String(text || '').trim();
+    if (!line || line.length > 4000 || /[\x00-\x1f\x7f]/.test(line)) throw new Error('Only a command of one line goes in the terminal');
+    this.openTerm(want);
+    const t = this.term, end = Date.now() + 10_000;
+    for (let was = -1; t.child && (!t.tty || !t.end || was !== t.end); await new Promise((r) => setTimeout(r, 150))) { // until the prompt is there
+      if (Date.now() > end) break;
+      was = t.tty ? t.end : -1;
+    }
+    if (!t.child || !t.tty) throw new Error(t.error || 'The terminal did not open');
+    const front = (await this.ask(`p ${t.tty}`)).map((l) => /^\s*\S*\+\S*\s+(.*?)\s*$/.exec(l)?.[1]).filter(Boolean), other = front.find((a) => !PROMPT_RE.test(a));
+    if (other) throw new Error(`${path.posix.basename(other.split(' ')[0])} is still open in the terminal. Close it, then click again`);
+    this.type(`\x05\x15${line}`); // Ctrl+E, Ctrl+U: an empty line first
+    return this.public();
+  }
   async sizeTerm(want) {
     const t = this.term, [c, r] = size(want?.cols, want?.rows); if (!t?.child) return { ok: false };
     if (!t.tty) { t.want = want; return { ok: false }; }
@@ -325,7 +369,8 @@ export class ServerWatch extends EventEmitter {
     try { await this.ask(`s ${t.tty} ${c} ${r}`); } catch { t.size = ''; }
     return { ok: true };
   }
-  closeTerm() { const t = this.term; if (t?.child) { t.child.stdin.end(); try { t.child.kill(); } catch {} } return this.public(); }
+  // local: with `script` gone the terminal hangs up, which ends the shell and what runs in it; a plain kill leaves both
+  closeTerm() { const t = this.term; if (t?.child) { t.child.stdin.end(); try { t.child.kill(this.local ? 'SIGKILL' : undefined); } catch {} } return this.public(); }
 
   // ---- the open page: numbers and terminal output, as long as it shows ---------------------------------------------------
   watch(res, { id = '', from = 0 } = {}) {
