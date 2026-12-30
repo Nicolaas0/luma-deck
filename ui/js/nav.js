@@ -4,6 +4,7 @@ function syncHash() {
   const sel = S.view === 'sessions' ? S.sel.session : S.view === 'inbox' ? S.sel.review : S.view === 'crew' ? S.sel.crew : S.view === 'teams' ? S.sel.team : S.view === 'projects' ? S.sel.project : S.view === 'settings' ? setPane() : null;
   let h = '#' + S.view + (sel ? '/' + encodeURIComponent(sel) : '');
   if (S.view === 'projects' && sel && sel !== 'new') h += projNodeHash(S.sel.pnode); // #projects/<id>/<node> (ui/projects.js)
+  mbSync(); // a phone shows the list or the item (ui/js/mobile.js)
   if (location.hash !== h) history.replaceState(null, '', h);
   paintFooter(); // another project may be open now
 }

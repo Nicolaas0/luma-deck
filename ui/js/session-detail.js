@@ -90,16 +90,18 @@ function renderSessionDetail() {
   const headHtml = `
       <div id="sd-head" class="${same ? '' : 'enter'}">
         <div class="dhead sd-row">
+          <button class="btn icon quiet mb-only" type="button" data-mb="drawer" title="Sessions" aria-label="Sessions">${ico('list')}</button>
           ${crumb.length || links ? `<div class="sd-crumb">${crumb.join('')}${links}</div>` : ''}
           <span class="sd-st ${tone}" role="img" title="${esc(stLabel)}" aria-label="Status: ${esc(stLabel)}"></span>
           <h2 class="t-head sd-title" title="${esc(s.title)}">${esc(s.title)}</h2>
+          <span class="mb-sub ${tone}">${esc(chat ? 'Luma' : [stLabel, whoName(s)].filter(Boolean).join(', '))}</span>
           ${pending ? `<button class="btn primary sm" id="btn-open-review" title="Open in inbox">${ico(TYPE_ICON[pending.type])}<span class="l">Open in inbox</span></button>` : ''}
           <span class="sd-who">${faces}${mark ? `<span class="sd-pv" title="${esc(model)}">${mark}</span>` : `<span class="mono sd-model" title="Model">${esc(model)}</span>`}</span>
           <span id="sd-plchip">${planChipHtml(s)}</span>
           <span class="sd-nums" title="${esc(numTip)}">${gemini ? '<span class="sd-chip q">quota</span>' : `<span class="sd-chip m">${spent(s)}</span>`}${s.tokens > 0 ? `<span class="sd-chip t" aria-label="${fmtTok(s.tokens)}">${fmtTok(s.tokens, false)}</span>` : ''}</span>
           ${longHtml}
           ${s.runId ? runChipHtml(s) : ''}
-          <span class="sd-btns">${chat ? chatTaskBtnHtml(s, answering) : sideBtnHtml()}${live && !chat ? `<button class="btn icon" id="btn-interrupt" title="Interrupt" aria-label="Interrupt">${ico('pause')}</button><button class="btn icon sd-stop" id="btn-stop" title="Stop" aria-label="Stop">${ico('stop')}</button>` : ''}<button class="btn icon quiet del" id="btn-delete" title="Delete session" aria-label="Delete session">${ico('trash')}</button></span>
+          <span class="sd-btns">${chat ? chatTaskBtnHtml(s, answering) : sideBtnHtml()}${live && !chat ? `<button class="btn icon" id="btn-interrupt" title="Interrupt" aria-label="Interrupt">${ico('pause')}</button><button class="btn icon sd-stop" id="btn-stop" title="Stop" aria-label="Stop">${ico('stop')}</button>` : ''}<button class="btn icon quiet mb-only" type="button" data-mb="session" title="About this session" aria-label="About this session" aria-haspopup="dialog">${ico('dots')}</button><button class="btn icon quiet del" id="btn-delete" title="Delete session" aria-label="Delete session">${ico('trash')}</button></span>
         </div>
       </div>`;
   // Settled: a follow-up resumes this session, or (the switch) goes on in a new one with a short handover.
@@ -131,6 +133,7 @@ function renderSessionDetail() {
     <div class="log" id="log" aria-live="polite"></div>
     <form class="composer" id="composer">
       <div class="refs compact" id="msg-refs"></div>
+      <button class="btn icon quiet mb-only mb-plus" type="button" data-mb="tools" aria-expanded="false" title="Attach and more" aria-label="Attach and more">${ico('plus')}</button>
       <textarea id="msg" rows="1"></textarea>
       <div class="cbtns">
         <label class="ses-new" id="msg-newwrap" ${settled && !chat ? '' : 'hidden'} title="On: the follow-up starts a new session of ${esc(whoName(s))} with a short handover (the brief, the last hand-in, your decision), so it does not read this whole conversation again. Off: it resumes this session."><span class="switch sm"><input type="checkbox" id="msg-new" ${isLong(s) && !chat ? 'checked' : ''}><span></span></span>New session</label>

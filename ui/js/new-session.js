@@ -56,7 +56,7 @@ function folderFromServer() {
 }
 // New session = the home's composer. A prefill ({ nakamaId } or { teamId }: Start from Crew or Teams) sets the chip; the brief stays.
 function newSession(prefill = {}) {
-  S.composing = prefill; S.sel.session = null;
+  S.composing = prefill; S.sel.session = null; MB.drawer = false;
   if (S.view !== 'sessions') showView('sessions'); else renderSessions();
   $('#ns-task')?.focus();
 }

@@ -3,7 +3,7 @@
 // by the session that changed them, and both versions of the open one. Where both sides changed the same lines the owner picks; then
 // both sides are written. The numbers come over the `sync` event; the names,
 // sessions and choices only with an answer. A sync goes on when the dialog is closed, and the last one can be taken back.
-const SY = { d: null, off: new Set(), on: new Set(), more: {}, open: new Set(), picks: {}, sel: null, files: {}, mode: 'compare', at: '', to: '' }; // sel: the open file, files: what the server said of each, at: the choice last looked at, to: the one to scroll to
+const SY = { d: null, off: new Set(), on: new Set(), more: {}, open: new Set(), picks: {}, was: null, sel: null, files: {}, mode: 'compare', at: '', to: '' }; // was: the choices before all were made at once, sel: the open file, files: what the server said of each, at: the choice last looked at, to: the one to scroll to
 const syNum = (n) => Number(n || 0).toLocaleString('en-US');
 const syFiles = (n) => pjCount(n, 'file').replace(/^\d+/, syNum(n));
 const syCan = () => !!(S.sync && S.server && !S.server.local && S.server.host);
@@ -53,8 +53,9 @@ async function syncOpen(show = false) {
     const k = b.dataset.sy;
     if (b.dataset.file) return sySelect(b.dataset.p, b.dataset.file);
     if (b.dataset.mode) { SY.mode = b.dataset.mode; return syPaint(); }
-    if (b.dataset.pick) { SY.picks[SY.at = b.dataset.pick] = b.dataset.v; return syPaint(); }
-    if (b.dataset.all) { for (const x of syOf(syProj(SY.sel.key), SY.sel.name)) SY.picks[x.id] = b.dataset.all; return syPaint(); }
+    if (b.dataset.every) return syEvery(syProj(b.dataset.p), b.dataset.every);
+    if (b.dataset.pick) { SY.was = null; SY.picks[SY.at = b.dataset.pick] = b.dataset.v; return syPaint(); }
+    if (b.dataset.all) { SY.was = null; for (const x of syOf(syProj(SY.sel.key), SY.sel.name)) SY.picks[x.id] = b.dataset.all; return syPaint(); }
     if (!k) return;
     if (k === 'close') return close();
     if (k === 'undo') return syUndo();
@@ -72,7 +73,7 @@ async function syncOpen(show = false) {
 }
 async function syNames() { try { syncArrived(await api('GET', '/api/sync')); } catch { /* the numbers are there, the names are not */ } }
 async function syCheck() {
-  SY.off.clear(); SY.on.clear(); SY.open.clear(); SY.more = {}; // choices stay: they belong to the text they were made for
+  SY.off.clear(); SY.on.clear(); SY.open.clear(); SY.more = {}; SY.was = null; // choices stay: they belong to the text they were made for
   try { syncArrived(await api('POST', '/api/sync/check')); } catch (e) { syncArrived({ ...S.sync, phase: 'error', error: e.message, projects: [] }); }
 }
 async function syPull() {
@@ -131,6 +132,22 @@ function syNext() { // the next open choice after the one last looked at
   if (next) { SY.at = next.id; SY.mode = 'compare'; sySelect(next.key, next.name, next.id); }
 }
 
+// Every choice of a project at once, for the side given. While some are open it takes only those, so what was picked by hand stays;
+// with none open it takes all. 'back' puts the choices back as they were before that click.
+function syEvery(p, v) {
+  if (v === 'back') { SY.picks = SY.was.picks; SY.was = null; return syPaint(); }
+  const open = sySpots(p).filter((x) => !SY.picks[x.id]);
+  SY.was = { key: p.key, picks: { ...SY.picks } };
+  for (const x of open.length ? open : sySpots(p)) SY.picks[x.id] = v;
+  syPaint();
+}
+function syEveryBar(p) {
+  const all = sySpots(p), left = syLeft(p), n = left || all.length; if (all.length < 2) return '';
+  const say = left && left < all.length ? `The ${syNum(n)} left, all at once` : `All ${syNum(n)} at once`;
+  const btn = (v) => { const on = all.every((x) => SY.picks[x.id] === v), name = sySide(v); return `<button type="button" class="btn sm" data-k="${esc(`e ${p.key} ${v}`)}" data-p="${esc(p.key)}" data-every="${v}" aria-pressed="${on}" title="Use ${name} for ${left && left < all.length ? 'the' : 'all'} ${pjCount(n, 'choice').replace(/^\d+/, syNum(n))}${left && left < all.length ? ' left' : ''}">${on ? ico('check') : ''}<span>${name}</span></button>`; };
+  return `<div class="mg-every" role="group" aria-label="Every choice at once"><p>${say}${SY.was?.key === p.key ? `<button type="button" data-k="${esc(`e ${p.key} back`)}" data-p="${esc(p.key)}" data-every="back" title="Puts the choices back as they were before this click">Undo</button>` : ''}</p><div>${btn('here')}${btn('there')}</div></div>`;
+}
+
 function syFileRow(p, f) {
   const on = SY.sel?.key === p.key && SY.sel.name === f.name, own = syOf(p, f.name), left = own.filter((x) => !SY.picks[x.id]).length, dir = syDir(f.name);
   const mark = own.length ? (left ? `<em class="warn">${pjCount(left, 'choice')}</em>` : `<i class="ok" title="All chosen">${ico('check')}</i>`) : f.isNew ? '<em>New</em>' : '';
@@ -149,7 +166,7 @@ function syRail(p) {
   const own = sySpots(p).length, left = syLeft(p);
   return `<section class="mg-p"><div class="mg-ph opt-in"><input type="checkbox" id="${id}" data-k="t ${esc(p.key)}" data-tick="${esc(p.key)}"${syTicked(p) ? ' checked' : ''} aria-label="Sync ${esc(p.name)}">
       <button type="button" data-k="${esc(`p ${p.key}`)}" data-sy="${esc(p.key)}" aria-expanded="${open}">${here ? projLogo(here, 20) : projLogoFrom({ ini: projIni(p.name), color: p.color, seed: p.name }, 20)}<b>${esc(p.name)}</b>${p.isNew ? '<span class="pill">New project</span>' : ''}<em>${syFiles(n)}</em>${ico('chevron')}</button></div>
-    ${!g ? '' : `${notes}${g.ask.length ? head('Choose', left ? `${own - left} of ${own} done` : 'all done', 'Both sides changed the same lines') + files(g.ask) : ''}
+    ${!g ? '' : `${notes}${g.ask.length ? head('Choose', left ? `${syNum(own - left)} of ${syNum(own)} done` : 'all done', 'Both sides changed the same lines') + syEveryBar(p) + files(g.ask) : ''}
       ${g.auto.length ? head('Joined for you', syNum(g.auto.length), 'Both sides changed, in different places') + files(g.auto) : ''}
       ${p.up ? head(`To ${host}`, syNum(p.up), 'Changed on this computer') + sessions(g.here) : ''}
       ${p.down ? head(`To this computer`, syNum(p.down), `Changed on ${host}`) + sessions(g.there) : ''}${gone}`}</section>`;

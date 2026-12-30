@@ -32,7 +32,7 @@ async function boot() {
   else if (v === 'browser' && st.browser) showView('browser');
   else if (v === 'server' && st.server?.hosts.length) showView('server');
   else if (v === 'settings') { S.setPane = want; showView('settings'); } // #settings/<page> (ui/js/settings-view.js)
-  else if (pendingReviews().length) { S.sel.review = pendingReviews()[0].id; showView('inbox'); }
+  else if (pendingReviews().length) { S.sel.review = onPhone() ? null : pendingReviews()[0].id; showView('inbox'); }
   bootDone(); // the view is drawn: its outline goes (ui/js/skeleton.js)
   connect();
   resumeSetup(); // "Run setup again" was open when the page reloaded

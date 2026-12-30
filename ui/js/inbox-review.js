@@ -310,7 +310,7 @@ function renderReviewDetail() {
       S.rvDraft.delete(r.id); storeDrafts();
       // The server's review event usually lands before this reply; only fade a row that is still pending here.
       if (S.reviews.find((x) => x.id === r.id)?.status === 'pending') S.leaving.add(r.id);
-      S.sel.review = pendingReviews().find((x) => x.id !== r.id)?.id || null;
+      S.sel.review = onPhone() ? null : pendingReviews().find((x) => x.id !== r.id)?.id || null; // a phone goes back to the list
       renderReviewList(); renderReviewDetail();
       toast(`Sent: ${decision.replace('_', ' ')}${res?.code ? `, going on in S-${res.code}` : ''}`);
     } catch (e) { toast(e.message, true); $$('[data-d]', el).forEach((x) => x.disabled = false); busy(b, false); }

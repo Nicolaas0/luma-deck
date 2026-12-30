@@ -21,7 +21,7 @@ const reviewWarm = async (r) => reviewFill(await api('GET', `/api/reviews/${r.id
 // Nothing open (or it is gone): the first one that waits. When nothing waits the page says so.
 function inboxFirst() {
   if (S.reviews.some((r) => r.id === S.sel.review)) return false;
-  S.sel.review = pendingReviews()[0]?.id || null;
+  S.sel.review = onPhone() ? null : pendingReviews()[0]?.id || null; // a phone shows the list first (ui/js/mobile.js)
   return true;
 }
 function inboxRowHtml(r) {
@@ -62,7 +62,7 @@ function renderReviewList() {
   $$('.ib-r', list).forEach((b) => b.onclick = () => {
     if (b.dataset.id === S.sel.review) return;
     S.sel.review = b.dataset.id; renderReviewList(); renderReviewDetail();
-    if (innerWidth <= 900) $('#review-detail').scrollIntoView(); // the list lies above the page there
+    if (innerWidth <= 900 && !onPhone()) $('#review-detail').scrollIntoView(); // the list lies above the page there
   });
   if (had) $(`.ib-r[data-id="${CSS.escape(had)}"]`, list)?.focus({ preventScroll: true });
   if (moved) $('.ib-r[aria-current]', list)?.scrollIntoView({ block: 'nearest' }); // opened from elsewhere: its row is in sight

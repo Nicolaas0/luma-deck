@@ -2,9 +2,11 @@
 $$('[data-icon]').forEach((b) => b.insertAdjacentHTML('afterbegin', ico(b.dataset.icon)));
 $$('.navbtn').forEach((b) => b.onclick = async () => {
   const v = b.dataset.view, k = editorKind(S.view);
+  if (onPhone() && v === S.view && mbItem()) return mbBack(); // the tab you are on: out of the item, back to its list (ui/js/mobile.js)
   if (v === 'projects' && S.view === 'projects') { pjOpenGallery(); return; } // Projects again: back to the list (ui/projects.js)
   if (v === S.view && k && S[k + 'Dirty']) return; // re-opening the same view would drop the edits
   if (v !== S.view && !(await leaveEditor(k))) return;
+  if (onPhone() && v === 'inbox') S.sel.review = null; // the tab opens the list
   showView(v);
 });
 $('#btn-new-session').onclick = async () => { if (await leaveEditor(editorKind(S.view))) newSession(); };

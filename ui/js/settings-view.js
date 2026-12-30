@@ -186,7 +186,7 @@ function lumaNods(root = $('#st-stage')) {
   f.classList.add('lf-talk'); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove('lf-talk'), 900);
 }
 function lookHtml() {
-  return `<div class="set-row theme-row"><div class="sr-l"><b>Theme</b><small>The moon button in the status bar flips between the last light and the last dark one you used.</small></div>${themeCards()}</div>
+  return `<div class="set-row theme-row"><div class="sr-l"><b>Theme</b><small>The moon button in the status bar (on a phone: in More) flips between the last light and the last dark one you used.</small></div>${themeCards()}</div>
     ${brandRows()}
     <div class="set-row"><div class="sr-l"><b>Chat text size</b><small>The conversation in a session. Icons, code and spacing grow with the text.</small></div>
       ${setSeg('set-chat-size', 'Chat text size', CHAT_SIZES.map((v) => [v, `${Math.round(v * 100)}%`]), chatSize())}</div>`;

@@ -5220,6 +5220,10 @@ dialog.modal.sy.wide { width: min(1440px, calc(100vw - 32px)); }
 .mg-rail button > svg { flex: none; width: 14px; height: 14px; color: var(--text-3); transition: transform var(--t-fast); } .mg-rail [aria-expanded=true] > svg { transform: rotate(90deg); }
 .mg-rail h3 { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; padding: 0 8px; color: var(--text); font-size: 13px; font-weight: 500; line-height: 20px; letter-spacing: 0; text-transform: none; }
 .mg-rail p { margin: 0; padding: 0 8px 4px; color: var(--text-3); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; } .mg-rail p.warn { color: var(--warn); } .mg-rail p.mg-rest { margin-top: 8px; }
+.mg-every { margin: 4px 0 8px; padding: 0 8px; } .mg-rail .mg-every p { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0; color: var(--text-2); font-variant-numeric: tabular-nums; } .mg-every > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 2px; }
+.mg-rail .mg-every p button { width: auto; min-height: 24px; margin-right: -6px; padding: 0 6px; color: var(--text); font-weight: 500; }
+.mg-rail .mg-every .btn { justify-content: center; gap: 4px; border: 1px solid var(--hairline-strong); border-radius: var(--r-btn-sm); background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 500; } .mg-every .btn span { overflow: hidden; text-overflow: ellipsis; }
+.mg-rail .mg-every .btn:hover { background: var(--well-hover); } .mg-rail .mg-every .btn[aria-pressed=true] { border-color: var(--lime); background: var(--lime); color: var(--primary-fg); } .mg-rail .mg-every .btn svg { color: inherit; }
 .mg-rail ul { margin: 0; padding: 0; list-style: none; }
 .mg-f { gap: 8px; min-height: 28px; padding: 0 8px; } .mg-f b { flex: 0 1 auto; overflow: hidden; color: var(--text); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; } .mg-f small { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .mg-f > i { flex: none; display: grid; margin-left: auto; } .mg-f > i svg { width: 14px; height: 14px; }
@@ -5256,3 +5260,149 @@ dialog.modal.sy.wide { width: min(1440px, calc(100vw - 32px)); }
   .mg-pane { overflow: auto; } .mg-code { flex: none; overflow: visible; } .mg-fh, .mg-say, .mg-bar { padding-inline: 12px; }
   .mg-two { grid-template-columns: minmax(0, 1fr); } .mg-two > div + div { border-left: 0; } .mg-two:not(:has(> .stay, > .goes, > .ask)) > div + div, .mg-two > .none { display: none; }
 }
+
+/* ---- 34. A phone (ui/js/mobile.js): one thing at a time ------------------------------------------------------------------
+   Under 760 px, or a phone on its side. The views are tabs at the bottom (four, the rest behind More), the footer is gone (its
+   items are in More), the session list is a drawer, the inbox, teams and projects show their list or the opened item, and each
+   message box is one line with the rest a tap away. Everything mb- is only for here. */
+.mb-top, .mb-scrim, .tb-more, .btn.mb-only, .hm-chip.mb-only, .mb-sub { display: none; }
+@media (max-width: 759px), (max-width: 900px) and (max-height: 500px) {
+  :root { --tb-h: 0px; --mb-tabs: calc(56px + env(safe-area-inset-bottom, 0px)); --sb-h: var(--mb-tabs); --main-h: calc(var(--mb-h, 100dvh) - var(--sb-h)); }
+  :root.mb-kb { --sb-h: 0px; }
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  .mb-x { display: none; }
+  .btn.mb-only { display: inline-flex; }
+  .app { min-height: calc(var(--main-h) + var(--sb-h)); padding: 0 env(safe-area-inset-right, 0px) var(--sb-h) env(safe-area-inset-left, 0px); }
+  .main { overflow: clip; }
+  :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea):not(#_) { font-size: 16px; } /* smaller, and an iPhone zooms the page in when it is tapped */
+
+  /* the tabs */
+  .titlebar { z-index: 36; padding: 0; background: none; box-shadow: none; border: 0; }
+  .titlebar > .tb-left > .mark, .tb-mk, .nb-tip { display: none; }
+  .tb-nav { position: fixed; z-index: 36; inset: auto 0 0; gap: 0; height: var(--mb-tabs); padding: 0 8px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--hairline); background: var(--stage); }
+  .mb-kb .tb-nav { display: none; }
+  .tb-nav > :is(.navbtn, .tb-more) { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--stage-text-3); font: 500 11px/14px var(--font); transition: color var(--t-fast); }
+  .tb-nav > :is([data-view="teams"], [data-view="machine"], [data-view="browser"], [data-view="server"], [data-view="settings"]) { display: none; }
+  .tb-nav > * > .l, .tb-nav > .navbtn.active > .l { display: block; padding: 0; animation: none; } .tb-nav .l::first-letter { text-transform: uppercase; }
+  .tb-nav > * > svg { width: 21px; height: 21px; }
+  .tb-nav > .active { color: var(--stage-text); }
+  .tb-nav > :active { background: var(--stage-soft); }
+  .tb-nav .badge { top: 8px; left: calc(50% + 8px); width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--stage); }
+  .tb-more .badge { position: absolute; min-width: 0; border-radius: 50%; background: var(--nb-wait); } .tb-nav:not(:has(:is([data-view="browser"], [data-view="server"]) .badge:not(:empty))) .tb-more .badge { display: none; }
+
+  /* the footer: only "Reconnecting", at the top, while the server does not answer */
+  .statusbar { position: fixed; z-index: 42; inset: calc(8px + env(safe-area-inset-top, 0px)) auto auto 50%; height: 32px; padding: 0 6px; border: 1px solid var(--hairline-strong); border-radius: 16px; transform: translateX(-50%); }
+  .statusbar:not(:has(.conn.bad)), .statusbar .sb-side > :not(.conn), .statusbar .sb-side.end { display: none; }
+  .toasts { inset: calc(12px + env(safe-area-inset-top, 0px)) 12px auto; z-index: 45; } .toast { max-width: none; }
+
+  /* a line over the page: where you are, and the way back */
+  .mb-top { position: sticky; top: 0; z-index: 4; align-items: center; height: 48px; padding: 0 8px; background: var(--bg); }
+  .mb-item :is(#view-inbox, #view-teams) > .mb-top, html:not(.mb-item) .mb-top.start { display: flex; }
+  .mb-nav { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font: 500 15px/20px var(--font); transition: background var(--t-fast); }
+  .mb-nav svg { width: 20px; height: 20px; } .mb-top.start .mb-nav { gap: 10px; }
+  .mb-nav:active { background: var(--hover); }
+  .mb-nav:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .mb-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); } #view-sessions:has(#session-list .dgroup.pin.t-wait) .mb-dot { display: block; }
+
+  /* a list or its item, never both */
+  .view > .col.list { max-height: none; border-bottom: 0; }
+  html:not(.mb-item) :is(#view-inbox, #view-teams) > .col.detail, .mb-item :is(#view-inbox, #view-teams) > .col.list { display: none; }
+  #view-inbox > .col.list { max-height: none; }
+  :is(#view-inbox, #view-teams) .rows { overflow: visible; }
+  #view-inbox .sl-head { position: sticky; top: 0; z-index: 3; padding: 10px 12px; background: var(--bg); }
+  .sl-head .sl-search input { height: 40px; } .sl-search .sl-key { display: none; }
+  .ib-r { min-height: 60px; }
+
+  /* sessions: the page is as tall as the window, its log or home scrolls */
+  #view-sessions:not(.hidden) { height: var(--main-h); grid-template-rows: auto minmax(0, 1fr); }
+  #view-sessions > .col.detail { grid-row: 2; }
+  #view-sessions > .col.list { position: fixed; z-index: 38; inset: 0 auto 0 0; width: min(360px, 88vw); padding-bottom: env(safe-area-inset-bottom, 0px); border-right: 1px solid var(--hairline); background: var(--bg); outline: none; visibility: hidden; transform: translateX(-100%); transition: transform 180ms cubic-bezier(.4, 0, 1, 1), visibility 180ms; }
+  .mb-drawer #view-sessions > .col.list { visibility: visible; transform: none; transition: transform 240ms var(--ease-out), visibility 0s; }
+  .mb-scrim { display: block; position: fixed; z-index: 37; inset: 0; background: rgba(0, 0, 0, .5); opacity: 0; visibility: hidden; transition: opacity 180ms, visibility 180ms; }
+  .mb-drawer .mb-scrim { opacity: 1; visibility: visible; }
+  .mb-drawer body { overflow: hidden; }
+  .mb-drawer .app { position: relative; z-index: 37; } /* over the tabs */
+  .sl-head #btn-new-session { width: 40px; height: 40px; }
+  #session-list { overscroll-behavior: contain; } #session-list .crow { min-height: 44px; }
+  .lbar { padding-block: 8px 4px; } .lbar :is(.pj-pick, .btn.icon) { height: 36px; } .lbar .btn.icon { width: 36px; }
+
+  /* an open session: its name and state, the sidebar, the rest behind the dots */
+  .sd-top { padding: 0 8px; border-bottom: 1px solid var(--hairline); }
+  .sd-top .dhead.sd-row { display: grid; grid-template: 22px 18px / 40px minmax(0, 1fr) auto auto; gap: 0 4px; align-content: center; height: 56px; }
+  .sd-row > :is(.sd-crumb, .sd-who, #sd-plchip, .sd-nums, .sd-long, .sd-chip, .sd-st) { display: none; }
+  .sd-row > [data-mb="drawer"] { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+  .sd-title { grid-area: 1 / 2; font-size: 15px; line-height: 22px; letter-spacing: -.1px; }
+  .mb-sub { grid-area: 2 / 2; display: block; overflow: hidden; font-size: 12px; line-height: 18px; color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+  .mb-sub::first-letter { text-transform: uppercase; } .mb-sub.live { color: var(--live); } .mb-sub.wait { color: var(--warn); } .mb-sub.err { color: var(--err); }
+  .sd-row > .sd-btns { grid-area: 1 / 4 / 3 / 5; align-self: center; gap: 0; } .sd-btns > :is(#btn-interrupt, #btn-stop, #btn-delete) { display: none; }
+  .sd-row :is(.sd-btns .btn.icon, [data-mb="drawer"]) { width: 40px; height: 40px; border-color: transparent; background: none; box-shadow: none; } .sd-row .sd-btns .btn.icon svg, .sd-row > [data-mb] svg { width: 19px; height: 19px; }
+  .sd-row :is(.sd-btns .btn.icon, [data-mb="drawer"]):active { background: var(--hover); }
+  .sd-row > #btn-open-review { grid-area: 1 / 3 / 3 / 4; align-self: center; width: auto; height: 32px; padding: 0 12px; font-size: 0; } #btn-open-review svg { display: none; } #btn-open-review::after { content: 'Review'; font-size: 13px; }
+  .log { max-height: none; padding: 16px 16px 8px; overscroll-behavior: contain; }
+
+  /* the message box: +, the text, Send. The + opens the rest on a line above; the New session switch stays in sight while it is on */
+  .sd-split .composer { position: relative; bottom: auto; grid-template-columns: 40px minmax(0, 1fr); gap: 0; width: auto; align-self: stretch; margin: 8px 12px 10px; padding: 4px 48px 4px 4px; border-radius: 24px; }
+  .composer .refs { padding: 4px 0 0 8px; margin-right: -40px; }
+  .composer .mb-plus { grid-column: 1; align-self: end; width: 40px; height: 40px; border-radius: 50%; } .mb-plus svg { width: 20px; height: 20px; transition: transform var(--t-base) var(--ease-out); } .mb-on .mb-plus svg { transform: rotate(45deg); }
+  .composer .hl-wrap { grid-column: 2; min-width: 0; align-self: center; } .composer textarea { padding: 8px 0; line-height: 24px; }
+  .composer .cbtns { grid-column: 1 / -1; order: -1; gap: 4px; min-height: 0; margin-right: -44px; }
+  .composer .cbtns .btn.icon { width: 40px; height: 40px; border-radius: 50%; }
+  .composer:not(.mb-on) .cbtns > :not(#btn-send, #btn-ask-stop, .ses-new:has(input:checked)) { display: none; }
+  .composer.mb-on .cbtns { flex-wrap: wrap; } .composer .atools.icons { flex-wrap: wrap; } .composer .atools.icons .atog { width: auto; height: 36px; padding: 0 10px 0 8px; border-color: var(--hairline); border-radius: 18px; } .composer .atools.icons .atog::after { content: attr(aria-label); }
+  .composer .cbtns .ses-new:not([hidden]) { order: 9; height: 40px; margin: 0 12px 0 auto; font-size: 13px; }
+  .composer .cbtns :is(#btn-send, #btn-ask-stop) { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; }
+
+  /* the home: its box shows who works, where and on what; a tap opens the pickers above the bar */
+  #home { overflow: auto; } #home .hm-col { padding-top: 0; } #home .home { width: calc(100% - 24px); }
+  .hm-cards { width: min(340px, 100%); grid-template-columns: 1fr 1fr; } .hm-lim { grid-template-columns: 92px 1fr 1fr; }
+  #home .hm-form { bottom: 0; padding: 8px 0 10px; }
+  .hm-box { border-radius: 20px; } .hm-box textarea { padding: 14px 16px 6px; border-radius: 20px 20px 0 0; line-height: 24px; }
+  #ns .hm-bar { display: grid; grid-template-columns: minmax(0, 1fr) calc(50% - 90px) 40px 40px; gap: 8px 4px; align-items: center; padding: 4px 6px 6px; } #ns .hm-bar::before { display: none; }
+  #ns .hm-bar > * { order: 0; min-width: 0; margin: 0; }
+  #ns .hm-bar > #hm-sum { order: 5; grid-column: 1 / 3; justify-self: start; display: inline-flex; max-width: 100%; height: 40px; padding: 0 10px 0 6px; border-color: transparent; border-radius: 20px; background: none; box-shadow: none; }
+  #ns .hm-bar > #hm-sum:active, #ns .mb-opts #hm-sum { background: var(--hover); }
+  #hm-sum .nm { flex: none; max-width: 60%; } #hm-sum small { min-width: 0; overflow: hidden; font-size: 13px; font-weight: 400; color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; } #hm-sum .fc { width: 24px; height: 24px; }
+  #hm-sum .chev { transform: rotate(-90deg); transition: transform var(--t-base) var(--ease-out); } .mb-opts #hm-sum .chev { transform: rotate(90deg); }
+  #ns .hm-bar > .grow { display: none; }
+  #ns .hm-bar > #ns-attach { order: 6; width: 40px; height: 40px; border-radius: 50%; } #ns .hm-bar > #ns-start { order: 7; justify-self: end; width: 36px; height: 36px; border-radius: 50%; }
+  #ns .hm-bar > #ns-attach svg { width: 19px; height: 19px; } #ns .hm-bar > #ns-start svg { width: 18px; height: 18px; }
+  .hm-box:not(.mb-opts) .hm-bar > :not(#hm-sum, #ns-attach, #ns-start) { display: none !important; }
+  .mb-opts .hm-bar > :is(.hm-mode, .hm-model, .hm-atools, #hm-luma) { grid-column: 1 / -1; }
+  #ns .mb-opts .hm-bar > .hm-chip:not([hidden], #hm-sum) { grid-column: span 1; max-width: none; height: 40px; padding-inline: 10px; } #ns .mb-opts .hm-bar > #hm-pj:not([hidden]) { grid-column: 2 / -1; } #ns .mb-opts.ask .hm-bar > #hm-pj:not([hidden]) { grid-column: 1 / -1; } #ns .mb-opts .hm-bar > .hm-chip .chev { margin-left: auto; }
+  #ns .mb-opts #hm-luma { display: none; } #ns .mb-opts .hm-atools .atools { flex-wrap: wrap; } #ns .mb-opts .hm-atools .atog { width: auto; height: 36px; padding: 0 12px 0 10px; font-size: 13px; } #ns .mb-opts .hm-atools .atog .l { display: inline; }
+  #ns .mb-opts .seg.hm-mode { display: flex; } #ns .hm-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; font-size: 14px; } #ns .hm-mode button::after { content: attr(aria-label); } #ns .hm-bar .hm-mode .thumb { height: 36px; }
+  #ns .mb-opts .hm-model:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 4px; }
+  #ns .hm-prov { grid-column: 1 / -1; display: flex; margin: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); background: none; } #ns .hm-prov button { flex: 1; gap: 8px; width: auto; height: 36px; font-size: 14px; } #ns .hm-prov button[aria-pressed="true"] { border-color: transparent; background: var(--well-hover); } #ns .hm-prov .pv-n { display: inline; }
+  #ns .hm-model > select, #ns .hm-model .hm-effort { width: auto; max-width: none; height: 40px; border-color: var(--hairline); border-radius: 8px; font-size: 14px; } #ns .hm-model > select { padding-left: 12px; } #ns .hm-model .hm-effort select { flex: 1; height: 38px; font-size: 14px; }
+  #ns .mb-opts .hm-bar > :is(#ns-folder, #ns-clear):not([hidden]) { grid-column: span 1; width: auto; height: 36px; justify-content: flex-start; padding: 0 10px; font-size: 13px; } #ns .mb-opts #ns-clear { grid-column: 2 / -1; } #ns-folder::after { content: 'Tag files'; }
+  #home .hm-menu .hm-prev, #home .hm-menu .keys { display: none; } #home .hm-menu .hm-mbody { grid-template-columns: minmax(0, 1fr); } #home .hm-menu .hm-opt { min-height: 40px; }
+
+  /* the inbox's page */
+  #view-inbox > .col.detail { min-height: calc(var(--main-h) - 48px); } .rv-page { display: flex; flex-direction: column; } .rv-page > .rv-grid { flex: 1; width: 100%; }
+  .rv-side { margin-top: 4px; } .rv-bar { padding-bottom: 8px; }
+
+  /* a project: its rail is the list behind the arrow */
+  #view-projects { grid-template-columns: minmax(0, 1fr); } #view-projects > .pj-rail { display: none; }
+  .pj-top { padding: 8px 12px 0 8px; } .pjh { gap: 8px; margin-right: 4px; } .pjh .mb-only { width: 40px; height: 40px; } .pjh .mb-only svg { width: 20px; height: 20px; } .pjh-act { padding-left: 4px; } .pjh-act .btn { height: 36px; } .pjh-act .btn.icon { width: 36px; }
+  .pj-tabs { margin-inline: 0; } .pj-tab { height: 44px; font-size: 14px; }
+  .pjo-r { grid-template-columns: 20px minmax(0, 1fr) auto 32px; height: 44px; } .pjo-r > .c { display: none; }
+  .pjd-grid { grid-template-columns: 1fr 1fr; } .pj-ta::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pjg-t td { height: 52px; } .pjg-head > .btn { height: 36px; }
+
+  /* the page while it loads: the same one thing */
+  .bs-cols { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .bs-cols:has(.bs-split, .bs-home, .bs-read, .bs-pad) > .bs-list, .bs-cols:not(:has(.bs-split, .bs-home, .bs-read, .bs-pad)) > .bs-detail { display: none; } .bs-list { border-bottom: 0; }
+}
+
+/* the sheet from the bottom (mbSheet) */
+.mb-sheet { width: 100%; max-width: 560px; max-height: 82dvh; margin: auto auto 0; padding: 20px 8px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; border: 1px solid var(--hairline); border-bottom: 0; border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text); animation: mb-up 240ms var(--ease-out); }
+.mb-sheet::backdrop { background: rgba(0, 0, 0, .5); animation: m-fade 240ms ease-out both; }
+.mb-sheet.out { transform: translateY(100%); transition: transform 150ms cubic-bezier(.4, 0, 1, 1); } .mb-sheet.out::backdrop { opacity: 0; transition: opacity 150ms; }
+@keyframes mb-up { from { transform: translateY(100%); } }
+.mb-sheet h2 { margin: 0 12px 12px; font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -.01em; }
+.mb-sheet dl { margin: 0 12px 12px; } .mb-sheet dl > div { display: flex; gap: 16px; padding: 4px 0; font-size: 14px; line-height: 20px; }
+.mb-sheet dt { flex: none; width: 80px; color: var(--text-3); } .mb-sheet dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; } .mb-sheet dd::first-letter { text-transform: uppercase; }
+.mb-sheet hr { margin: 8px 12px; border: 0; border-top: 1px solid var(--hairline); }
+.mb-rows button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--text); font: 500 15px/20px var(--font); text-align: left; transition: background var(--t-fast); }
+.mb-rows button:is(:hover, :active) { background: var(--hover); } .mb-rows button[aria-current] { background: var(--well); } .mb-rows button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.mb-rows svg { flex: none; width: 20px; height: 20px; color: var(--text-3); } .mb-rows span { flex: 1; min-width: 0; } .mb-rows small { flex: none; font-size: 13px; font-weight: 400; color: var(--text-3); }
+.mb-rows .err, .mb-rows .err svg { color: var(--err); }
+@media (prefers-reduced-motion: reduce) { .mb-sheet, .mb-sheet::backdrop { animation: none; } .mb-sheet.out, .mb-sheet.out::backdrop, #view-sessions > .col.list, .mb-scrim { transition: none !important; } }

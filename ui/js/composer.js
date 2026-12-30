@@ -31,6 +31,7 @@ function homeComposer(home) {
         <div class="hm-mnote" id="ns-model-note" hidden></div>
         <div class="hm-anote" id="ns-ask-note" hidden></div>
         <div class="hm-bar">
+          <button type="button" class="hm-chip mb-only" id="hm-sum" aria-expanded="false"></button>
           <span class="seg hm-mode" id="hm-mode" role="radiogroup" aria-label="Mode"><span class="thumb"></span><button type="button" role="radio" data-ask="0" aria-label="Kerja" title="Kerja: an aura works on it and hands in through the inbox">${ico('wrench')}</button><button type="button" role="radio" data-ask="1" aria-label="Tanya" title="Tanya: a quick chat with Luma to brainstorm or ask. No inbox">${ico('message')}</button></span>
           <span class="hm-chip luma" id="hm-luma" title="Luma answers: a quick chat, no inbox" hidden><span class="fc">${lumaFace(20)}</span><span class="nm">Luma</span></span>
           <button type="button" class="hm-chip" id="hm-who" aria-haspopup="listbox" aria-expanded="false" aria-controls="hm-menu"></button>
@@ -125,6 +126,7 @@ function homeComposer(home) {
 
   // Start waits for a brief (and, for work, somebody to run it), as Send does in a session. A start on its way keeps it off.
   function paintStart() {
+    if (onPhone()) ta.placeholder = ta.placeholder.replace(/ (Type @|The answer starts).*$/, ''); // one short line
     if (start.classList.contains('busy')) return;
     start.disabled = !ta.value.trim() || (!ask && ((mode === 'team' ? !tm(team) : !nk(pick)) || (!!S.gemini && !modelReady())));
   }
@@ -181,6 +183,16 @@ function homeComposer(home) {
     box.classList.toggle('ask', ask);
     paintProj();
   }
+  // A phone: one chip says who works, where and on what; a tap opens the switches and pickers above the bar (style.css section 34)
+  const sum = $('#hm-sum', home);
+  function paintSum() {
+    const t = mode === 'team' && tm(team), n = t ? teamSeats(t).find((x) => x.lead)?.n : nk(pick), model = !ask && !mrow.hidden && !msel.hidden ? msel.selectedOptions[0]?.textContent.trim() : '';
+    const rest = [S.projectsOff ? '' : projById(proj)?.name, model].filter(Boolean).join(', ');
+    sum.innerHTML = `<span class="fc">${ask ? lumaFace(20) : n ? face(n) : ''}</span><span class="nm">${esc(ask ? 'Luma' : t?.name || n?.name || 'No aura yet')}</span><small>${esc(rest)}</small>${chev}`;
+    sum.setAttribute('aria-label', `Options: ${sum.innerText.trim() || rest}`);
+  }
+  const openSum = (on) => { box.classList.toggle('mb-opts', on); sum.setAttribute('aria-expanded', String(on)); segThumb(modeSeg); };
+  sum.onclick = () => openSum(!box.classList.contains('mb-opts'));
   function setAsk(on, focus = true) {
     if (ask === on) return;
     ask = on; PREF.homeAsk = on; savePref();
@@ -276,6 +288,7 @@ function homeComposer(home) {
     pchip.innerHTML = p ? `${projLogo(p, 20)}<span class="nm">${esc(p.name)}</span>${chev}` : `<span class="plogo s20 ini" style="--pc:var(--text-off)" aria-hidden="true"></span><span class="nm">No project</span>${chev}`;
     pchip.title = p ? `Project: ${p.name} · ${p.cwd ? cwdLabel(p.cwd) : 'no working folder'} · ${projFileCount(p)}` : 'No project';
     pchip.setAttribute('aria-label', pchip.title);
+    paintSum();
   }
   function pPreview(id) {
     if (id === '__new') return `<div class="hm-pname">New project</div><div class="hm-pfocus">A name, a working folder and the files every session in it should know. The brief you are writing stays here.</div>`;
@@ -408,7 +421,7 @@ function homeComposer(home) {
 
   home._ns = {
     tray,
-    shelve() { at.close(); cmd.close(); },
+    shelve() { at.close(); cmd.close(); openSum(false); },
     // a new prefill from Crew, Teams or Projects: the chip follows, the brief and the refs stay. One with a task (Jadikan tugas
     // from a chat, ui/js/chat.js) replaces the brief, switches to Kerja and keeps the chat for fromChat; the chip stays as picked.
     prefill(p) {

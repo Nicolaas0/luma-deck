@@ -68,7 +68,7 @@ function reads(name, text) {
 }
 
 // base, here, there: Buffers (base may be missing). -> { list, spots, make(picks) }; make gives the Buffer once every spot has a pick.
-// null: not text, or its halves do not fit together; then one side is taken as a whole.
+// null: not text, or its halves do not fit together, also not with one side picked everywhere; then one side is taken as a whole.
 export function merge(name, base, here, there) {
   const a = textOf(here), b = textOf(there), o = base ? textOf(base) : null;
   if (a === null || b === null) return null;
@@ -78,7 +78,7 @@ export function merge(name, base, here, there) {
   const eol = b.includes('\r\n') ? '\r\n' : '\n';
   const build = (picks) => list.flatMap((p) => p.keep || (picks[p.id] === 'here' ? p.here : picks[p.id] === 'there' ? p.there : [...p.here, ...p.there])).join(eol);
   const sound = reads(name, a) && reads(name, b);
-  if (!spots.length && sound && !reads(name, build({}))) return null;
+  if (sound && (spots.length ? ['here', 'there'] : ['']).some((v) => !reads(name, build(Object.fromEntries(spots.map((s) => [s.id, v])))))) return null;
   return {
     list, spots,
     make: (picks) => { const s = build(picks); if (sound && !reads(name, s)) throw new Error('These choices together break the file. Pick the same side for all of it'); return Buffer.from(s, 'utf8'); },

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Luma</title>
 <link rel="icon" type="image/svg+xml" href="/logos/sudut.svg" id="favicon">
 <meta name="color-scheme" content="light dark">
@@ -40,13 +40,14 @@
       <span class="tb-mk" aria-hidden="true"></span>
       <button class="navbtn active" data-view="sessions" data-icon="layers" data-key="1"><span class="l">Sessions</span><span class="badge" id="badge-sessions"></span></button>
       <button class="navbtn" data-view="projects" data-icon="briefcase" data-key="7"><span class="l">Projects</span></button>
-      <button class="navbtn" data-view="inbox" data-icon="inbox" data-key="2"><span class="l">Review inbox</span><span class="badge hot" id="badge-inbox"></span></button>
+      <button class="navbtn" data-view="inbox" data-icon="inbox" data-key="2"><span class="l"><span class="mb-x">Review </span>inbox</span><span class="badge hot" id="badge-inbox"></span></button>
       <button class="navbtn" data-view="teams" data-icon="flag" data-key="3"><span class="l">Teams</span><span class="badge" id="badge-teams"></span></button>
       <button class="navbtn" data-view="crew" data-icon="users" data-key="4"><span class="l">Crew</span></button>
       <button class="navbtn" data-view="machine" data-icon="monitor" data-key="5"><span class="l">On this machine</span><span class="badge" id="badge-machine"></span></button>
       <button class="navbtn" data-view="browser" data-icon="globe" data-key="8" hidden><span class="l">Browser</span><span class="badge hot" id="badge-browser"></span></button>
       <button class="navbtn" data-view="server" data-icon="server" data-key="9" hidden><span class="l">Server</span><span class="badge hot" id="badge-server"></span></button>
       <button class="navbtn" data-view="settings" data-icon="sliders" data-key="6"><span class="l">Settings</span></button>
+      <button class="tb-more" id="mb-more" type="button" data-mb="more" data-icon="dots" aria-haspopup="dialog"><span class="l">More</span><span class="badge"></span></button><!-- a phone only, as everything mb- (ui/js/mobile.js) -->
     </nav>
   </div>
 </header>
@@ -55,6 +56,8 @@
   <main class="main">
     <!-- Sessions -->
     <section class="view" id="view-sessions">
+      <div class="mb-top start"><button class="mb-nav" type="button" data-mb="drawer" data-icon="list" aria-haspopup="true">Sessions<i class="mb-dot"></i></button></div>
+      <div class="mb-scrim" data-mb="drawer"></div>
       <div class="col list">
         <!-- The head is the search ("/" jumps to it) and New session; the project, Working and check all sit on one quiet line under it. -->
         <div class="colhead sl-head">
@@ -95,6 +98,7 @@
         </div>
         <div id="review-list" class="rows"></div>
       </div>
+      <div class="mb-top"><button class="mb-nav" type="button" data-mb="back" data-icon="chevleft">Inbox</button></div>
       <div class="col detail" id="review-detail"></div>
     </section>
 
@@ -107,6 +111,7 @@
         </div>
         <div id="team-list" class="rows"></div>
       </div>
+      <div class="mb-top"><button class="mb-nav" type="button" data-mb="back" data-icon="chevleft">Teams</button></div>
       <div class="col detail" id="team-detail"></div>
     </section>
 
@@ -222,6 +227,7 @@
 <script src="/js/theme.js"></script>
 <script src="/js/gemini.js"></script>
 <script src="/js/connect.js"></script>
+<script src="/js/mobile.js"></script>
 <script src="/js/nav.js"></script>
 <script src="/js/sessions.js"></script>
 <script src="/js/session-detail.js"></script>

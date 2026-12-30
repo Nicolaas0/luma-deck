@@ -502,6 +502,7 @@ function revealSession(id) {
 }
 async function selectSession(id) {
   if (id !== S.keepOpen) S.keepOpen = null;
+  MB.drawer = false; // a phone: picked from the drawer (ui/js/mobile.js)
   S.sel.session = id; revealSession(id); // the home (and its brief) is shelved, not dropped: renderSessionDetail
   if (S.view !== 'sessions') showView('sessions');
   if (!S.logs[id] && !S.loading[id]) {

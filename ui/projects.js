@@ -518,8 +518,8 @@ function pjTop() {
   top.hidden = false;
   if (!top._built) { top.innerHTML = '<div class="pjh"></div><div class="pj-tabs" role="tablist"></div><div class="pjh-act"></div>'; top._built = true; }
   const about = String(p?.about || '').trim();
-  pjPaintKeep($('.pjh', top), p ? `${projLogo(p, 24)}<h1 class="pjh-n" title="${esc(about || p.name)}">${esc(p.name)}</h1>` : `${projLogoFrom({ ini: 'NP', color: 'var(--text-off)' }, 24)}<h1 class="pjh-n">New project</h1>`);
-  pjPaintKeep($('.pjh-act', top), p ? `<button class="btn icon quiet" type="button" data-k="menu" title="More" aria-label="More for ${esc(p.name)}" aria-haspopup="menu">${ico('dots')}</button><button class="btn primary" type="button" data-k="start">${ico('play')}Start a session</button>` : '');
+  pjPaintKeep($('.pjh', top), `<button class="btn icon quiet mb-only" type="button" data-mb="back" title="Projects" aria-label="Projects">${ico('chevleft')}</button>` + (p ? `${projLogo(p, 24)}<h1 class="pjh-n" title="${esc(about || p.name)}">${esc(p.name)}</h1>` : `${projLogoFrom({ ini: 'NP', color: 'var(--text-off)' }, 24)}<h1 class="pjh-n">New project</h1>`));
+  pjPaintKeep($('.pjh-act', top), p ? `<button class="btn icon quiet" type="button" data-k="menu" title="More" aria-label="More for ${esc(p.name)}" aria-haspopup="menu">${ico('dots')}</button><button class="btn primary" type="button" data-k="start">${ico('play')}<span>Start<span class="mb-x"> a session</span></span></button>` : '');
   const tabs = $('.pj-tabs', top), sel = pjTabOf(S.sel.pnode);
   tabs.hidden = !p;
   if (!p) { pjPaintKeep(tabs, ''); panel?.removeAttribute('role'); return; }
