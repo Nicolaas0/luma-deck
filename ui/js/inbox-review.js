@@ -43,8 +43,9 @@ async function restartDeck(r, btn) {
 }
 
 // ---- the page (26 Dec 2026, design/review-inbox-2026-12-26/baca, "Satu halaman") --------------------------------------
-// One column to read from top to bottom: who, the title, the answer, the images (inbox-images.js), what to know before
-// approving, the points, the questions, how it was checked, the files. Beside it: where the item stands and what is on the page.
+// One column to read from top to bottom: who, the title, the answer, the versions to choose from (inbox-versions.js), the files
+// to read (inbox-files.js), the other images (inbox-images.js), what to know before approving, the points, the other
+// questions, how it was checked, the changed files. Beside it: where the item stands and what is on the page.
 
 // Bad-news groups: "Risiko:" / "Risks:" (and "Gagal:") hold risks, "Belum:" / "Not done:" hold work left.
 const RISK_WORD = /(risk|risiko|issue|masalah|kendala|caveat|problem|blocked|bad news|gagal|fail|error)/i;
@@ -135,28 +136,82 @@ function splitAnswer(el) {
   }
   if (!md.children.length) $('#rv-sum', el).remove();
 }
-// "2 / 2 answered" in the bar; a dot on Question in the contents while one has no answer
-function syncAnswered(el, r) {
-  const qs = r.questions || [];
-  if (!qs.length || r.status !== 'pending') return;
-  const n = Object.keys(collectAnswers(el, qs)).length;
-  $$('.rv-ans', el).forEach((x) => { x.innerHTML = `<b>${n} / ${qs.length}</b> answered`; x.classList.toggle('all', n === qs.length); });
-  $('.rv-toc [data-to="rv-dec"]', el)?.classList.toggle('open', n < qs.length);
+// The questions: a board each for the ones with versions to look at, above the files; the others in a list further down.
+function paintQuestions(el, r, answers) {
+  const top = $('#rv-pick', el), qs = $('#qs', el), h = handinOf(r), done = r.status !== 'pending', boards = boardsOf(r);
+  if (!qs) return;
+  top.innerHTML = [...boards.values()].map((b) => boardHtml(r, b, done, answers?.[b.q.id])).join('');
+  const rest = r.questions.filter((q) => !boards.has(q.id));
+  qs.innerHTML = rest.map((q) => questionHtml(q, done, answers?.[q.id], h ? optionThumbs(r, h, q) : undefined)).join('');
+  $('#rv-dec', el).hidden = !rest.length;
+  syncBoards(el, r);
+}
+
+// ---- the decision (1 Jan 2027): every button says what it will do before it is pressed
+// Approve: one sentence over the box names the picks and the notes that go along. Request changes opens the box into a small
+// form: what should change, the notes written on versions and files, and for each pick whether it is built in the same go
+// ("Do it now") or stays open ("Decide later"). A suggestion the owner never touched stays open unless they say so: before
+// this it was sent as their answer and built.
+const answerLabel = (q, a) => (q.kind === 'open' || !q.options?.length ? String(a) : [].concat(a).map((id) => q.options.find((o) => o.id === id)?.label || id).join(', '));
+const heldOf = (r, q, a) => a === undefined || (draftOf(r).held?.[q.id] ?? !isTouched(r, q.id));
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
+function paintDecision(el, r) {
+  const bar = $('.rv-bar', el);
+  if (!bar || r.status !== 'pending') return;
+  const qs = r.questions || [], answers = collectAnswers(el, qs), missing = qs.filter((q) => answers[q.id] === undefined), notes = notesOf(r);
+  $('.rv-toc [data-to="rv-dec"]', el)?.classList.toggle('open', missing.some((q) => !$(`.vb[data-vq="${CSS.escape(q.id)}"]`, el)));
+  const ans = $('.rv-ans', bar);
+  if (ans) { ans.hidden = !missing.length; ans.textContent = missing.length === 1 ? '1 question has no answer' : `${missing.length} questions have no answer`; }
+  if (r.type !== 'review') return;
+  const say = $('.rv-say', bar), who = esc(r.nakamaName || 'The aura'), typed = !!$('#rv-feedback', bar).value.trim(), extra = notes.length + (typed ? 1 : 0);
+  const picks = qs.filter((q) => answers[q.id] !== undefined).map((q) => `<b>${esc(clip(answerLabel(q, answers[q.id]), 60))}</b>${isTouched(r, q.id) ? '' : ' (suggested)'}`);
+  const on = [...(picks.length > 3 ? [`<b>${picks.length} answers</b>`] : picks), ...(extra ? [extra > 1 ? `your ${extra} notes` : 'your note'] : [])];
+  say.innerHTML = on.length ? `Approve: ${who} goes on with ${on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on.at(-1)}` : on[0]}, then hands in again.` : 'Approve: this is done, nothing more is built.';
+  if (!bar.classList.contains('cr')) return;
+  $('.cr-notes', bar).innerHTML = notes.map((n) => `<li><span><b>${esc(n.on)}</b>${esc(n.text)}</span><button type="button" class="btn icon quiet" data-unnote="${esc(n.key)}" title="Remove this note" aria-label="Remove the note on ${esc(n.on)}">${ico('x')}</button></li>`).join('');
+  const rows = qs.map((q) => {
+    const a = answers[q.id], held = heldOf(r, q, a), none = a === undefined;
+    const b = (v, label) => `<button type="button" data-hold="${esc(q.id)}" data-v="${v}" aria-pressed="${held === (v === 'later')}"${none ? ' disabled' : ''}>${label}</button>`;
+    return `<li><span><small>${esc(q.text)}</small><b>${none ? 'No answer yet' : esc(clip(answerLabel(q, a), 120))}</b>${none || isTouched(r, q.id) ? '' : `<em>${who}'s suggestion, you did not pick it</em>`}</span><span class="cr-seg" role="group" aria-label="${esc(q.text)}">${b('now', 'Do it now')}${b('later', 'Decide later')}</span></li>`;
+  }).join('');
+  const box = $('.cr-picks', bar), had = document.activeElement?.dataset?.hold && box.contains(document.activeElement) ? [document.activeElement.dataset.hold, document.activeElement.dataset.v] : null;
+  box.innerHTML = rows; if (had) $(`[data-hold="${CSS.escape(had[0])}"][data-v="${had[1]}"]`, box)?.focus();
+  $('.cr-picks-h', bar).hidden = !rows;
+}
+function setAsking(el, r, on) {
+  const bar = $('.rv-bar', el);
+  patchDraft(r, { asking: on });
+  bar.classList.toggle('cr', on); $('.cr-err', bar).textContent = '';
+  paintDecision(el, r);
+  const t = $('#rv-feedback', bar); t.placeholder = on ? 'For example: make the header smaller, keep the rest' : 'Feedback';
+  if (on) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } else $('[data-ask]', bar)?.focus();
+}
+
+// Which round this is: the hand-ins right before it, of this session or the one it goes on from, that came back with changes
+function lastRound(r) {
+  const ids = new Set(); for (let s = S.sessions.find((x) => x.id === r.sessionId), n = 0; s && n < 10; n++) { ids.add(s.id); s = s.continuedFrom && S.sessions.find((x) => x.id === s.continuedFrom); }
+  ids.add(r.sessionId);
+  const before = S.reviews.filter((x) => x.type === 'review' && ids.has(x.sessionId) && x.id !== r.id && (x.createdAt || 0) < (r.createdAt || 0)).sort((a, b) => b.createdAt - a.createdAt);
+  let n = 0; while (before[n]?.outcome?.decision === 'changes_requested') n++;
+  return n ? { prev: before[0], round: n + 1 } : null;
 }
 
 // The contents beside the page: every section that is there, by its heading. Drawn again when the images and files are known.
 function tocItems(el, r) {
-  const out = [{ id: 'rv-answer', name: { permission: 'What it asks', question: 'Context' }[r.type] || 'Answer' }], h = handinOf(r), imgs = h ? visualsOf(r, h).length : 0;
+  const out = [{ id: 'rv-answer', name: { permission: 'What it asks', question: 'Context' }[r.type] || 'Answer' }], imgs = shownImages(r).length, boards = [...boardsOf(r).values()], mains = handinOf(r) ? mainsOf(r).length : 0;
+  if ($('#rv-fb', el)) out.push({ id: 'rv-fb', name: 'What you said' });
+  if (boards.length) out.push({ id: 'rv-pick', name: boards.length > 1 ? 'Choices' : 'Versions', n: boards.length > 1 ? boards.length : boards[0].list.length });
+  if (mains) out.push({ id: 'rv-main', name: mains > 1 ? 'Files for you' : 'File for you', n: mains > 1 ? mains : 0 });
   if (imgs) out.push({ id: 'hi-visuals', name: imgs > 1 ? 'Images' : 'Image', n: imgs });
   const bad = $$('.rv-br', el), todo = bad.filter((x) => x.dataset.todo), risk = bad.length - todo.length;
   if (risk) out.push({ id: 'rv-band', name: risk > 1 ? 'Risks' : 'Risk', n: risk, warn: true });
   if (todo.length) { if (risk) todo[0].id = 'rv-todo'; out.push({ id: risk ? 'rv-todo' : 'rv-band', name: 'Not done', n: todo.length }); }
   $$('#rv-sum .md > :is(h1, h2, h3, h4)', el).forEach((x, i) => { x.id = `rv-h${i}`; out.push({ id: x.id, name: x.textContent }); });
-  if (r.questions?.length) out.push({ id: 'rv-dec', name: r.questions.length > 1 ? 'Questions' : 'Question', n: r.questions.length });
-  if ($('#rv-fb', el)) out.push({ id: 'rv-fb', name: 'Your feedback' });
+  const rest = (r.questions?.length || 0) - boards.length;
+  if (rest) out.push({ id: 'rv-dec', name: rest > 1 ? 'Questions' : 'Question', n: rest });
   if ($('#rv-req', el)) out.push({ id: 'rv-req', name: 'Request' });
   if ($('#rv-ver', el)) out.push({ id: 'rv-ver', name: 'Checked' });
-  if (filesOf(r)) out.push({ id: 'rv-files', name: 'Files', n: filesOf(r) });
+  if (filesOf(r)) out.push({ id: 'rv-files', name: 'Changed files', n: filesOf(r) });
   return out;
 }
 function paintParts(r) {
@@ -167,7 +222,7 @@ function paintParts(r) {
   toc.hidden = items.length < 3;
   toc.innerHTML = items.map((x) => `<button type="button" data-to="${x.id}"${x.warn ? ' class="warn"' : ''}><span>${esc(x.name)}</span>${x.n ? `<i>${x.n}</i>` : ''}</button>`).join('');
   tocSpy(el);
-  syncAnswered(el, r);
+  paintDecision(el, r);
 }
 // The section being read: the last one whose top has passed the upper part of the page. A click holds its own until the next scroll by hand.
 function tocSpy(el) {
@@ -201,10 +256,22 @@ function keepDraft(el, r, target) {
     d.answers[q.id] = text ? text.value : $$(`input[data-q="${CSS.escape(q.id)}"]:checked`, el).map((i) => i.value);
   }
   if (target.id === 'rv-new') d.newSession = target.checked;
+  if (target.dataset.q) d.touched = { ...d.touched, [target.dataset.q]: true };
   S.rvDraft.set(r.id, d);
   storeDrafts();
 }
 
+// A decided item: what you wrote with it, and what you left open
+function saidHtml(r) {
+  const o = r.outcome || {}, open = (r.questions || []).filter((q) => o.held?.includes(q.id));
+  if (!o.feedback && !open.length) return '';
+  return `<div id="rv-fb"><h3 class="rv-h">${o.decision === 'changes_requested' ? 'You asked for' : 'What you said'}</h3>${o.feedback ? `<p class="rv-ask">${esc(o.feedback)}</p>` : ''}${open.length ? `<p class="rv-open">Left open: ${esc(open.map((q) => q.text).join(' · '))}</p>` : ''}</div>`;
+}
+// A hand-in that came back: what you asked for last time, to hold it against
+function roundHtml({ prev, round }) {
+  const text = String(prev.outcome.feedback || '').trim();
+  return `<details class="rv-last" id="rv-last"><summary>${ico('undo')}<b>Round ${round}</b><span>You asked for: ${esc(clip(text.replace(/\s+/g, ' '), 180))}</span>${ico('chevron')}</summary><p class="rv-ask">${esc(text)}</p><a href="#" data-round="${esc(prev.id)}">Open the hand-in before this one</a></details>`;
+}
 const DECISION_TONE = { approved: 'ok', allowed: 'ok', answered: 'ok', changes_requested: 'warn', rejected: 'err', denied: 'err', cancelled: 'err' };
 function renderReviewDetail() {
   const el = $('#review-detail');
@@ -235,12 +302,11 @@ function renderReviewDetail() {
     return;
   }
   const rcwd = s?.cwd || '';
+  const round = r.type === 'review' ? lastRound(r) : null;
   const hd = r.type === 'review' ? (loadHandin(r), S.handins[r.id]) : null;
-  const thumbs = (q) => (hd ? optionThumbs(r, hd, q) : new Map());
   // The answer line goes above the images, the rest of the summary under them (splitAnswer).
-  let story = r.type === 'permission' ? `<div id="rv-answer"><p class="rv-ask">${esc(r.summary)}</p></div>` : `<div class="sum" id="rv-answer"></div><div id="hi-visuals"></div><div class="sum" id="rv-sum">${readable(r.summary, rcwd)}</div>`;
-  if (r.questions?.length) story += `<div class="rv-dec" id="rv-dec"><div id="qs">${r.questions.map((q) => questionHtml(q, done, draft ? draft.answers?.[q.id] : outcome.answers?.[q.id], thumbs(q))).join('')}</div></div>`;
-  if (outcome.feedback) story += `<div id="rv-fb"><h3 class="rv-h">Your feedback</h3><p class="rv-ask">${esc(outcome.feedback)}</p></div>`;
+  let story = r.type === 'permission' ? `<div id="rv-answer"><p class="rv-ask">${esc(r.summary)}</p></div>` : `<div class="sum" id="rv-answer"></div>${saidHtml(r)}<div id="rv-pick"></div>${r.type === 'review' ? '<div id="rv-main"></div>' : ''}<div id="hi-visuals"></div><div class="sum" id="rv-sum">${readable(r.summary, rcwd)}</div>`;
+  if (r.questions?.length) story += `<div class="rv-dec" id="rv-dec"><div id="qs"></div></div>`;
   if (r.type === 'permission') story += `<div id="rv-req"><h3 class="rv-h">Request</h3><div class="kv">${esc(JSON.stringify(r.input, null, 2))}</div></div>`;
   let foot = '';
   if (r.type === 'review' && r.verification) {
@@ -258,14 +324,19 @@ function renderReviewDetail() {
   // switch sit on a small line under it.
   let bar = '';
   if (!done) {
-    const ans = r.questions?.length ? '<button type="button" class="rv-ans" data-to="rv-dec" title="Go to the questions"></button>' : '';
+    const ans = r.questions?.length ? '<button type="button" class="rv-ans" data-missing title="Go to it" hidden></button>' : '';
     const box = (label, hint, btns, meta) => `<div class="rv-box"><textarea id="rv-feedback" rows="1" aria-label="${label}" placeholder="${hint}"></textarea><div class="rv-btns">${btns}</div></div>${meta ? `<div class="rv-meta">${meta}</div>` : ''}`;
     const dbtn = (d, tone, icon, name) => `<button type="button" class="btn${tone ? ` ${tone}` : ''}" data-d="${d}" title="${name}" aria-label="${name}">${ico(icon)}<span class="l">${name}</span></button>`;
     if (r.type === 'review') {
       // Changes requested can go on in a new session of the same aura: ticked by itself when this one is long (16 Dec 2026).
       const nm = s ? whoName(s) : 'the same aura';
       const newBox = s ? `<label class="ses-new rv-new" title="With Request changes: a new session of ${esc(nm)} starts with a short handover (the brief, this hand-in, your feedback and answers) instead of reading this whole conversation again. This session stops."><span class="switch sm"><input type="checkbox" id="rv-new" ${draft?.newSession ?? isLong(s) ? 'checked' : ''}><span></span></span>New session${s.steps ? `<span class="rv-new-n">${stepsHtml(s)}</span>` : ''}</label>` : '';
-      bar = box('Feedback, required for Request changes', 'Feedback', dbtn('rejected', 'danger', 'x', 'Reject') + dbtn('changes_requested', '', 'undo', 'Request changes') + dbtn('approved', 'yes', 'check', 'Approve'), ans + newBox);
+      bar = `<div class="rv-meta"><p class="rv-say" aria-live="polite"></p>${ans}</div><div class="rv-box">
+        <div class="cr-top"><b>Ask for changes</b><p>${esc(r.nakamaName || 'The aura')} works on this and hands it in again. Nothing is approved yet.</p></div>
+        <textarea id="rv-feedback" rows="1" aria-label="Feedback: what should change" placeholder="Feedback"></textarea>
+        <ul class="cr-notes"></ul><h4 class="cr-picks-h">And your picks?</h4><ul class="cr-picks"></ul>
+        <div class="rv-btns">${dbtn('rejected', 'danger', 'x', 'Reject')}<button type="button" class="btn" data-ask title="Request changes" aria-label="Request changes">${ico('undo')}<span class="l">Request changes</span></button>${dbtn('approved', 'yes', 'check', 'Approve')}</div>
+        <div class="cr-foot">${newBox}<span class="cr-err" role="alert"></span><button type="button" class="btn" data-unask>Back</button><button type="button" class="btn yes" data-d="changes_requested">${ico('send')}Send changes</button></div></div>`;
     } else if (r.type === 'question') {
       bar = box('Extra guidance, optional', 'Anything the options do not cover', dbtn('answered', 'yes', 'send', 'Send answer'), ans);
     } else {
@@ -276,12 +347,16 @@ function renderReviewDetail() {
     <aside class="rv-side">${state}${restartHtml(r)}<nav class="rv-toc" aria-label="On this page"></nav></aside>
     <div class="rv-col"><div class="rv-text${again ? '' : ' enter'}">
       ${who}
+      ${round ? roundHtml(round) : ''}
       ${story}
-    </div>${bar ? `<div class="rv-bar">${bar}</div>` : ''}</div>
+    </div>${bar ? `<div class="rv-bar${draft?.asking ? ' cr' : ''}">${bar}</div>` : ''}</div>
   </div></div>`;
   if (draft?.feedback) $('#rv-feedback', el).value = draft.feedback;
   $('#rv-session').onclick = (ev) => { ev.preventDefault(); selectSession(r.sessionId); };
+  $$('[data-round]', el).forEach((a) => a.onclick = (ev) => { ev.preventDefault(); openReview(a.dataset.round); });
   $$('[data-goto]', el).forEach((a) => a.onclick = (ev) => { ev.preventDefault(); selectSession(a.dataset.goto); });
+  if (r.questions?.length) paintQuestions(el, r, draft ? draft.answers : outcome.answers);
+  if (r.type === 'review') paintMains(r);
   if (r.type !== 'permission') { shapeSummary($('#rv-sum', el), !done); splitAnswer(el); }
   open.forEach((id) => { const d = $(`#${id}`, el); if (d) d.open = true; });
   paintViewer(r);
@@ -292,27 +367,40 @@ function renderReviewDetail() {
   page.onwheel = page.onpointerdown = page.onkeydown = () => { page._to = null; };
   $$('[data-to]', el).forEach((b) => { if (!b.closest('.rv-toc')) b.onclick = () => goSection(el, b.dataset.to); });
   $('.rv-toc', el).onclick = (ev) => { const b = ev.target.closest('[data-to]'); if (b) goSection(el, b.dataset.to); };
-  el.onchange = (ev) => { keepDraft(el, r, ev.target); if (ev.target.matches('input[data-q]')) { paintViewer(r); syncAnswered(el, r); } };
-  el.oninput = (ev) => { if (ev.target.matches('textarea')) keepDraft(el, r, ev.target); if (ev.target.matches('textarea[data-q]')) syncAnswered(el, r); };
+  // A click on the answer that was ticked as a suggestion changes nothing in the radio, but it is the owner's pick from then on.
+  const picked = (t) => { keepDraft(el, r, t); syncBoards(el, r); paintDecision(el, r); };
+  el.onchange = (ev) => { if (ev.target.matches('input[data-q]')) { picked(ev.target); paintViewer(r); } else keepDraft(el, r, ev.target); };
+  el.oninput = (ev) => { if (!ev.target.matches('#rv-feedback, textarea[data-q]')) return; keepDraft(el, r, ev.target); paintDecision(el, r); const er = $('.cr-err', el); if (er) er.textContent = ''; };
+  el.onclick = (ev) => {
+    if (r.status !== 'pending') return;
+    if (ev.target.matches('input[data-q]')) { if (!isTouched(r, ev.target.dataset.q)) picked(ev.target); return; }
+    const b = ev.target.closest('button'); if (!b) return;
+    if ('ask' in b.dataset) setAsking(el, r, true);
+    else if ('unask' in b.dataset) setAsking(el, r, false);
+    else if ('missing' in b.dataset) { const q = r.questions.find((x) => collectAnswers(el, r.questions)[x.id] === undefined), at = q && ($(`[data-q="${CSS.escape(q.id)}"]`, el)?.closest('.q')); at?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }
+    else if (b.dataset.hold) { patchDraft(r, { held: { ...draftOf(r).held, [b.dataset.hold]: b.dataset.v === 'later' } }); paintDecision(el, r); }
+    else if (b.dataset.unnote) { const n = draftOf(r).notes?.[b.dataset.unnote]; setNote(r, b.dataset.unnote, n?.on, ''); syncBoards(el, r); $('#rv-main', el)._html = null; paintMains(r); paintDecision(el, r); }
+  };
   if (r.type === 'review') wireHandin(r);
   const rb = $('#rv-restart', el); if (rb) rb.onclick = () => restartDeck(r, rb);
   $$('[data-d]', el).forEach((b) => b.onclick = async () => {
     const decision = b.dataset.d;
-    const feedbackText = $('#rv-feedback').value.trim();
-    const answers = collectAnswers(el, r.questions);
+    const said = feedbackText(el, r), answers = collectAnswers(el, r.questions), asking = decision === 'changes_requested';
+    const held = asking ? (r.questions || []).filter((q) => heldOf(r, q, answers[q.id])).map((q) => q.id) : [];
+    held.forEach((id) => delete answers[id]);
     const missing = (r.questions || []).filter((q) => answers[q.id] === undefined);
-    if (decision === 'changes_requested' && !feedbackText) { toast('Say what should change.', true); $('#rv-feedback').focus(); return; }
-    if (decision === 'answered' && missing.length && !feedbackText) return toast(`Answer every question or add guidance: ${missing.map((q) => q.id).join(', ')}`, true);
+    if (asking && !said) { $('.cr-err', el).textContent = 'Write what should change first.'; $('#rv-feedback').focus(); return; }
+    if (decision === 'answered' && missing.length && !said) return toast(`Answer every question or add guidance: ${missing.map((q) => q.id).join(', ')}`, true);
     $$('[data-d]', el).forEach((x) => x.disabled = true); busy(b, true);
     const newSession = decision === 'changes_requested' && !!$('#rv-new', el)?.checked;
     try {
-      const res = await api('POST', `/api/reviews/${r.id}/decide`, { decision, feedback: feedbackText, answers, ...(newSession ? { newSession: true } : {}) });
+      const res = await api('POST', `/api/reviews/${r.id}/decide`, { decision, feedback: said, answers, ...(held.length ? { held } : {}), ...(newSession ? { newSession: true } : {}) });
       S.rvDraft.delete(r.id); storeDrafts();
       // The server's review event usually lands before this reply; only fade a row that is still pending here.
       if (S.reviews.find((x) => x.id === r.id)?.status === 'pending') S.leaving.add(r.id);
       S.sel.review = onPhone() ? null : pendingReviews().find((x) => x.id !== r.id)?.id || null; // a phone goes back to the list
       renderReviewList(); renderReviewDetail();
-      toast(`Sent: ${decision.replace('_', ' ')}${res?.code ? `, going on in S-${res.code}` : ''}`);
+      toast(asking ? `Changes sent. ${whoName(r) || 'The aura'} hands it in again${res?.code ? ` from S-${res.code}` : ''}` : `Sent: ${decision.replace('_', ' ')}`);
     } catch (e) { toast(e.message, true); $$('[data-d]', el).forEach((x) => x.disabled = false); busy(b, false); }
   });
 }

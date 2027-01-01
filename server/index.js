@@ -10,7 +10,8 @@ import { Store, lean, leanReview } from './store.js';
 import { SessionManager } from './runner.js';
 import { ExternalWatcher, transcriptTokens } from './external.js';
 import { refFile, removeRefs, IMAGE_TYPES } from './refs.js';
-import { readHandin, handinAsset, resolveHandinPath, sessionChanges } from './handin.js';
+import { readHandin, handinAsset, resolveHandinPath, sessionChanges, mainFiles } from './handin.js';
+import { officeView, OFFICE } from './office-view.js';
 import { pickFolder } from './pick-folder.js';
 import { isFolder } from './foldercard.js';
 import { listFolder, openInCode, openPath, revealPath } from './explorer.js';
@@ -256,6 +257,7 @@ const FILE_TYPES = {
   ...MIME,
   '.gif': 'image/gif', '.pdf': 'application/pdf', '.json': 'application/json; charset=utf-8',
   '.md': 'text/plain; charset=utf-8', '.markdown': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
 };
 const TEXTISH = /\.(txt|csv|tsv|log|ya?ml|xml|ts|tsx|jsx|mjs|cjs|py|sql|sh|ps1|toml|ini|ndjson|jsonl)$/i;
 const sameCase = process.platform === 'win32' ? (p) => p.toLowerCase() : (p) => p;
@@ -279,7 +281,7 @@ function resolveLinked(raw, cwd) {
   // Handed-in paths may be relative to a folder above the session's (see resolveHandinPath).
   return resolveHandinPath(cwd || store.settings.defaultCwd || ROOT, p);
 }
-function serveLinkedFile(res, url) {
+function serveLinkedFile(res, url, range) {
   const file = resolveLinked(url.searchParams.get('path'), url.searchParams.get('cwd'));
   if (!file) return send(res, 400, { error: 'No file given' });
   const f = sameCase(file);
@@ -291,6 +293,12 @@ function serveLinkedFile(res, url) {
     const headers = { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-File-Path': encodeURIComponent(file) };
     // An HTML page or SVG opened from here runs in a sandbox, so its scripts cannot call the deck's API.
     if (/^(text\/html|image\/svg)/.test(type)) headers['Content-Security-Policy'] = 'sandbox allow-scripts allow-popups';
+    // A film or a sound is asked for in pieces, so that it can be wound forward.
+    const part = /^(video|audio)\//.test(type) && /^bytes=(\d+)-(\d*)$/.exec(range || '');
+    if (part && Number(part[1]) < st.size) {
+      const start = Number(part[1]), end = Math.min(part[2] ? Number(part[2]) : st.size - 1, st.size - 1);
+      if (end >= start) { res.writeHead(206, { ...headers, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 }); return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res); }
+    }
     res.writeHead(200, headers);
     fs.createReadStream(file).pipe(res);
   });
@@ -299,7 +307,7 @@ function serveLinkedFile(res, url) {
 // A linked file that the deck cannot show itself (an HTML page with its own assets, a PDF…) opens in the
 // computer's own app, or its folder shows in Explorer. Same folders as /api/file; only document-like
 // types are opened, anything else (.exe, .bat…) is only revealed, never run.
-const OPENABLE = /\.(md|markdown|png|jpe?g|gif|webp|svg|pdf|html?|json|txt|csv|log)$/i;
+const OPENABLE = /\.(md|markdown|png|jpe?g|gif|webp|svg|pdf|html?|json|txt|csv|tsv|log|docx|xlsx|pptx|mp4|webm|mov|mp3|wav|m4a|ogg)$/i;
 function readJson(req) {
   return new Promise((resolve) => {
     let data = '';
@@ -412,6 +420,13 @@ route('POST', '/api/usage/refresh', () => planUsage({ force: true }));
 route('GET', '/api/memory', () => (process.platform === 'darwin' ? {} : { total: os.totalmem(), free: os.freemem() }));
 route('POST', '/api/page-view', ({ body, remote }) => openPage(body, remote));
 route('GET', '/api/page-view/:id', ({ params }) => pageView.state(params.id));
+// A Word, Excel, PowerPoint or CSV file as plain HTML for the inbox (server/office-view.js). Same folders as /api/file.
+route('POST', '/api/office-view', ({ body }) => {
+  const file = resolveLinked(body.path, body.cwd), f = file && sameCase(file);
+  if (!file || !OFFICE.test(file)) throw new Error('This kind of file cannot be shown here');
+  if (!fileRoots().some((r) => f === r || f.startsWith(r.endsWith(path.sep) ? r : r + path.sep))) throw new Error('That file is outside the folders the deck can open');
+  return officeView(file);
+});
 route('GET', '/api/lan-view', () => lan.status());
 route('POST', '/api/lan-view', ({ body }) => shareOnLan(body));
 route('POST', '/api/lan-view/stop', () => lan.stopWifi());
@@ -532,7 +547,8 @@ route('GET', '/api/reviews/:id/handin', ({ params }) => {
   const review = store.getReview(params.id);
   if (!review || review.type !== 'review') throw new Error('No such hand-in');
   const cwd = store.getSession(review.sessionId)?.cwd || store.settings.defaultCwd;
-  return readHandin({ dataDir: DATA_DIR, review, cwd });
+  const h = readHandin({ dataDir: DATA_DIR, review, cwd });
+  return { ...h, mains: mainFiles({ review, files: h.files, cwd }) };
 });
 
 route('POST', '/api/classes', ({ body }) => store.upsertClass(sanitiseClass(body)));
@@ -822,7 +838,7 @@ const server = http.createServer(async (req, res) => {
     const type = Object.entries(IMAGE_TYPES).find(([, e]) => e === ext || (ext === '.jpeg' && e === '.jpg'))?.[0] || (/\.(md|txt|csv|json|log|ya?ml|xml|js|ts|css|html?|py|sql)$/i.test(ext) ? 'text/plain; charset=utf-8' : ext === '.pdf' ? 'application/pdf' : 'application/octet-stream');
     return fs.readFile(file, (err, data) => (err ? send(res, 404, { error: 'not found' }) : send(res, 200, data, type)));
   }
-  if (url.pathname === '/api/file' && req.method === 'GET') return serveLinkedFile(res, url);
+  if (url.pathname === '/api/file' && req.method === 'GET') return serveLinkedFile(res, url, req.headers.range);
   if (url.pathname === '/api/open-file' && req.method === 'POST') return openLinked(req, res);
   // Download (server/download.js): anything the Explorer panel can list. check=1 only says what would come, or why not.
   if (url.pathname === '/api/download' && req.method === 'GET') {

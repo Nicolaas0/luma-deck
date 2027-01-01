@@ -167,7 +167,7 @@ const plusMinus = (r) => {
   const h = S.handins[r.id], text = h && h !== 'loading' && !h.error ? h.files.filter((f) => f.kind === 'text' && !f.backupOnly) : [];
   return text.length ? `<span class="plus">+${text.reduce((a, f) => a + (f.added || 0), 0)}</span> <span class="minus">−${text.reduce((a, f) => a + (f.removed || 0), 0)}</span>` : '';
 };
-const filesLineHtml = (r) => { const n = filesOf(r); return `${ico('file')}<b>${n} file${n === 1 ? '' : 's'}</b><span>${plusMinus(r)}</span>${ico('chevron')}`; };
+const filesLineHtml = (r) => { const n = filesOf(r); return `${ico('file')}<b>${n} changed file${n === 1 ? '' : 's'}</b><span>${plusMinus(r)}</span>${ico('chevron')}`; };
 // What the Files line opens
 function changesHtml(r, h) {
   if (!r.changes?.length) return '';
@@ -192,10 +192,10 @@ function fillHandin(r) {
   // the answers get their thumbnails now that the images are known; what is ticked stays ticked
   const qs = $('#qs', el);
   if (qs && r.questions?.length && h && h !== 'loading' && !h.error) {
-    const done = r.status !== 'pending';
-    const now = collectAnswers(el, r.questions);
-    qs.innerHTML = r.questions.map((q) => questionHtml(q, done, done ? r.outcome?.answers?.[q.id] : now[q.id], optionThumbs(r, h, q))).join('');
+    const now = r.status !== 'pending' ? r.outcome?.answers || {} : collectAnswers(el, r.questions);
+    paintQuestions(el, r, now);
   }
+  paintMains(r);
   paintViewer(r); // after the answers: it reads what is ticked
   paintParts(r); // the images and files are known now
   wireHandin(r);
@@ -222,9 +222,9 @@ function wireHandin(r) {
 }
 // Large view of the hand-in's images, with previous / next (arrow keys too).
 function openGallery(r, h, start) {
-  const items = visualsOf(r, h);
+  const every = visualsOf(r, h), row = shownImages(r), items = (row.length ? row : every.map((_, i) => i)).map((i) => every[i]);
   if (!items.length) return;
-  let at = Math.max(0, Math.min(start, items.length - 1));
+  let at = Math.max(0, items.indexOf(every[start]));
   $('dialog.fileview')?.close();
   const d = document.createElement('dialog');
   d.className = 'modal fileview gallery';

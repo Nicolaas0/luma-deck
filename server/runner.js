@@ -1030,13 +1030,17 @@ export class SessionManager {
   }
 
   // The human decided on a review item.
-  async decide(reviewId, { decision, feedback, answers, newSession }) {
+  // held: with changes requested, the questions the reviewer leaves open: no answer to them is built.
+  async decide(reviewId, { decision, feedback, answers, newSession, held }) {
     const review = this.store.getReview(reviewId);
     if (!review) throw new Error('No such review');
     if (review.status !== 'pending') throw new Error('Already resolved');
+    const open = decision === 'changes_requested' && Array.isArray(held) ? (review.questions || []).map((q) => q.id).filter((id) => held.includes(id)) : [];
+    if (open.length) answers = Object.fromEntries(Object.entries(answers || {}).filter(([id]) => !open.includes(id)));
+    const left = open.length ? { held: open } : {};
     // Changes requested, carried on in a new session of the same aura (a short context instead of the whole log).
     if (newSession && review.type === 'review' && decision === 'changes_requested') {
-      return this.continueInNew(review.sessionId, { review, outcome: { decision, feedback: feedback || '', answers: answers || {} } });
+      return this.continueInNew(review.sessionId, { review, outcome: { decision, feedback: feedback || '', answers: answers || {}, ...left } });
     }
     const valid = {
       review: ['approved', 'changes_requested', 'rejected'],
@@ -1044,7 +1048,7 @@ export class SessionManager {
       permission: ['allowed', 'denied'],
     }[review.type];
     if (!valid.includes(decision)) throw new Error(`Decision "${decision}" not valid for a ${review.type}`);
-    const outcome = { decision, feedback: feedback || '', answers: answers || {} };
+    const outcome = { decision, feedback: feedback || '', answers: answers || {}, ...left };
     const asked = this.store.getSession(review.sessionId);
     // A Gemini answer starts a process: say so now if it cannot, while the item is still open in the inbox.
     if (asked?.provider === 'gemini' && !this.pending.has(reviewId) && !this.runners.has(asked.id)) this.gemini.assertReady(asked.model);
@@ -1399,6 +1403,7 @@ function describeOutcome(review, outcome) {
     const labels = q.kind === 'open' ? [String(a)] : ids.map((id) => q.options?.find((o) => o.id === id)?.label || id);
     parts.push(`${q.text} → ${labels.join(', ')}`);
   }
+  for (const q of qs) if (outcome.held?.includes(q.id)) parts.push(`${q.text} → not decided yet, do not build it`);
   if (outcome.feedback) parts.push(`Feedback: ${outcome.feedback}`);
   return parts.join(' | ');
 }

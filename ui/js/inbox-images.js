@@ -1,13 +1,14 @@
 // ---- the images of a hand-in (26 Dec 2026, design/review-inbox-2026-12-26/baca, "Satu halaman") ------------------------
 // Under the answer, as wide as the text: one image at a time, its name and its place in the row, the others as thumbnails.
+// Versions to choose from are not here but on their board (inbox-versions.js).
 S.rvAt = new Map(); // review id -> index of the image in view (visualsOf)
 const handinOf = (r) => { const h = S.handins[r.id]; return h && h !== 'loading' && !h.error ? h : null; };
 
 // The image to open with: the answer when there is one, the agent's pick, the first option, a fix, whatever is first.
-function firstImage(r, items) {
+function firstImage(r, items, row) {
   const says = (o) => { const a = (r.outcome || S.rvDraft.get(r.id))?.answers?.[o.link.q.id]; return a !== undefined ? [].concat(a).includes(o.link.o.id) : (o.link.q.recommended || []).includes(o.link.o.id); };
-  for (const test of [(x) => x.kind === 'option' && says(x), (x) => x.kind === 'option', (x) => x.kind === 'fix']) { const i = items.findIndex(test); if (i >= 0) return i; }
-  return 0;
+  for (const test of [(x) => x.kind === 'option' && says(x), (x) => x.kind === 'option', (x) => x.kind === 'fix']) { const i = row.find((k) => test(items[k])); if (i !== undefined) return i; }
+  return row[0];
 }
 const optInput = (x) => (x.kind === 'option' ? $(`#rv-dec input[data-q="${CSS.escape(x.link.q.id)}"][value="${CSS.escape(x.link.o.id)}"]`) : null);
 const shotName = (x) => (x.kind === 'option' ? x.link.o.label : x.kind === 'base' ? 'Current' : x.caption || baseName(x.path));
@@ -16,9 +17,9 @@ function paintViewer(r) {
   const box = $('#hi-visuals'), h = handinOf(r);
   if (!box) return;
   if (!h) { box.innerHTML = S.handins[r.id] === 'loading' && r.visuals?.length ? '<div class="ss-pic"><span class="ss-wait">Loading images…</span></div>' : ''; return; }
-  const items = visualsOf(r, h);
-  if (!items.length) { box.innerHTML = ''; return; }
-  const at = Math.min(S.rvAt.get(r.id) ?? firstImage(r, items), items.length - 1), x = items[at];
+  const items = visualsOf(r, h), row = shownImages(r);
+  if (!row.length) { box.innerHTML = ''; return; }
+  const want = S.rvAt.get(r.id) ?? firstImage(r, items, row), at = row.includes(want) ? want : row[0], x = items[at], place = row.indexOf(at);
   const src = (file, p) => esc(visualSrc(r, h, file, p));
   const gone = `onerror="this.parentElement.classList.add('broken')"`, broken = `<span class="vis-broken">${ico('image')}Image not found</span>`;
   const name = shotName(x), inp = optInput(x), rec = x.kind === 'option' && (x.link.q.recommended || []).includes(x.link.o.id);
@@ -36,8 +37,8 @@ function paintViewer(r) {
   const go = (k, name, cls) => `<button type="button" class="btn icon quiet${cls}" data-step="${k}" title="${name} (${k < 0 ? '←' : '→'})" aria-label="${name}">${ico('chevron')}</button>`;
   box.innerHTML = `<div class="ss-pic">${pic}</div>
     <div class="ss-name"><div>${of}<b>${esc(name)}${rec ? '<span class="rec-tag">Recommended</span>' : ''}</b>${small ? `<small>${esc(small)}</small>` : ''}</div>
-      ${pick}${items.length > 1 ? `<span class="ss-n">${at + 1} / ${items.length}</span>${go(-1, 'Previous image', ' prev')}${go(1, 'Next image', '')}` : ''}<button type="button" class="btn icon quiet" data-vis="${at}" title="View large" aria-label="View large">${ico('maximize')}</button></div>
-    ${items.length > 1 ? `<div class="ss-strip">${items.map((v, i) => `<button type="button" class="ss-st" data-at="${i}" ${i === at ? 'aria-current="true"' : ''} title="${esc(shotName(v))}" aria-label="${esc(shotName(v))}"><img src="${src(v.file, v.path)}" alt="" loading="lazy">${optInput(v)?.checked ? `<span>${ico('check')}</span>` : ''}</button>`).join('')}</div>` : ''}`;
+      ${pick}${row.length > 1 ? `<span class="ss-n">${place + 1} / ${row.length}</span>${go(-1, 'Previous image', ' prev')}${go(1, 'Next image', '')}` : ''}<button type="button" class="btn icon quiet" data-vis="${at}" title="View large" aria-label="View large">${ico('maximize')}</button></div>
+    ${row.length > 1 ? `<div class="ss-strip">${row.map((i) => [items[i], i]).map(([v, i]) => `<button type="button" class="ss-st" data-at="${i}" ${i === at ? 'aria-current="true"' : ''} title="${esc(shotName(v))}" aria-label="${esc(shotName(v))}"><img src="${src(v.file, v.path)}" alt="" loading="lazy">${optInput(v)?.checked ? `<span>${ico('check')}</span>` : ''}</button>`).join('')}</div>` : ''}`;
   if (step) $(`[data-step="${step}"]`, box)?.focus({ preventScroll: true });
   const now = $('.ss-strip', box);
   if (now) {
@@ -47,18 +48,15 @@ function paintViewer(r) {
     if (had) on.focus({ preventScroll: true });
   }
 }
-function showImage(r, i) {
-  const h = handinOf(r), n = h ? visualsOf(r, h).length : 0;
-  if (!n) return;
-  S.rvAt.set(r.id, (i + n) % n);
-  paintViewer(r);
-}
+const shownImages = (r) => { const h = handinOf(r), off = h && boarded(r); return h ? visualsOf(r, h).map((_, i) => i).filter((i) => !off.has(i)) : []; }; // indexes in visualsOf
+function showImage(r, i) { if (!shownImages(r).includes(i)) return; S.rvAt.set(r.id, i); paintViewer(r); }
+function stepImage(r, k) { const row = shownImages(r); if (row.length) showImage(r, row[(row.indexOf(imageAt(r)) + k + row.length) % row.length]); }
 const imageAt = (r) => Number($('#hi-visuals .ss-shot')?.dataset.vis ?? $('#hi-visuals [data-vis]')?.dataset.vis ?? 0);
 
 $('#review-detail').addEventListener('click', (ev) => {
   const b = ev.target.closest('button'), r = S.reviews.find((x) => x.id === S.sel.review);
   if (!b || !r) return;
-  if (b.dataset.step) return showImage(r, imageAt(r) + Number(b.dataset.step));
+  if (b.dataset.step) return stepImage(r, Number(b.dataset.step));
   if (b.dataset.at) return showImage(r, Number(b.dataset.at));
   if (b.matches('button.ss-pick')) {
     const at = imageAt(r), x = visualsOf(r, handinOf(r))[at];
@@ -76,7 +74,7 @@ document.addEventListener('keydown', (ev) => {
   if (!k || S.view !== 'inbox' || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || $('dialog[open]')) return;
   if (ev.target.closest?.('input, textarea, select, [role="separator"], [contenteditable]')) return;
   const r = S.reviews.find((x) => x.id === S.sel.review);
-  if (!r || !handinOf(r) || !visualsOf(r, handinOf(r)).length) return;
+  if (!r || !shownImages(r).length) return;
   ev.preventDefault();
-  showImage(r, imageAt(r) + k);
+  stepImage(r, k);
 });

@@ -36,6 +36,8 @@ const changeSchema = z.object({
   path: z.string(),
   action: z.enum(['added', 'modified', 'deleted', 'renamed']),
   note: z.string().optional(),
+  main: z.boolean().optional().describe('true for a file the reviewer should open and read: the report, page, PDF, Word or Excel file, film this work is about. The inbox shows it at the top with a preview and Download. Leave it out for code and side files'),
+  option: z.string().optional().describe('when this file is one of the versions to choose from in a question of this hand-in: that option\'s id. The reviewer opens it from the version'),
 });
 
 const visualSchema = z.object({
@@ -356,7 +358,8 @@ function outcomeForModel(outcome, questions) {
       answers[q.id] = { question: q.text, chosen: ids, chosen_labels: labels };
     }
   }
-  return { decision: outcome.decision, feedback: outcome.feedback || '', answers, next: nextStep(outcome, questions) };
+  const open = (questions || []).filter((q) => outcome.held?.includes(q.id)).map((q) => q.text);
+  return { decision: outcome.decision, feedback: outcome.feedback || '', answers, ...(open.length ? { not_decided: open } : {}), next: nextStep(outcome, questions) };
 }
 
 // What the nakama does with a decision, sent with every answer (20 Dec 2026, S-720). An approve with picks or feedback
@@ -373,7 +376,8 @@ export function nextStep(outcome, questions) {
       if (!picked && !fb) return 'Approved. Write a one-paragraph closing note and stop.';
       return `Approved, with ${[picked && 'picked options', fb && 'feedback'].filter(Boolean).join(' and ')}. Do not stop and do not wait for another message: build what ${picked && fb ? 'they ask' : picked ? 'the picked options ask' : 'the feedback asks'} for now, in this session, check it, then hand the result in with submit_for_review. Stop with a closing note only when nothing picked asks for work (for example "leave it as is") and the feedback asks for nothing. Starting the next phase of a plan is the one exception: that phase runs in its own session, so say so in the closing note and stop.`;
     case 'changes_requested':
-      return 'Apply the feedback and the picked options now, check them, then call submit_for_review again.';
+      // The reviewer says per question whether the pick is built now or stays open (1 Jan 2027, outcome.held).
+      return `Nothing is approved yet. Apply the feedback${picked ? ' and the picked options in the answers' : ''} now, check, then call submit_for_review again. ${outcome.held?.length ? 'The questions listed as not decided are still open: do not build any of their options, your recommended one included, and ask them again in the next hand-in if they still matter. ' : ''}Start the next summary with what you did about the feedback, point by point.`;
     case 'rejected':
       return 'Stop working. Do not undo anything unless the feedback asks for it.';
     case 'answered':

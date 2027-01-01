@@ -308,6 +308,39 @@ export function sessionChanges({ dataDir, session, reviews = [], skip = [] }) {
   return out.sort((a, b) => b.at - a.at);
 }
 
+// ---- the files to read (1 Jan 2027, ui/js/inbox-files.js) -------------------------------------------------------------------
+// The files a hand-in is about when it is not about code: a report, a page, a sheet, a film. The agent marks them
+// (change.main, or change.option for a file that is one of the versions to choose from); without a mark they are told by type
+// and place. Read from the files as they are now, so a hand-in from before this has them too; `changed` says the file was
+// saved again after the hand-in.
+const MAIN_KIND = [['page', /\.html?$/i], ['text', /\.(md|markdown|txt)$/i], ['pdf', /\.pdf$/i], ['office', /\.(docx|xlsx|pptx|csv|tsv)$/i], ['video', /\.(mp4|webm|mov)$/i], ['audio', /\.(mp3|wav|m4a|ogg)$/i], ['other', /\.(docx?|xlsx?|pptx?|odt|ods|zip|psd|dwg|dxf|fig|figcraft|apk)$/i]];
+const kindOfMain = (p) => MAIN_KIND.find(([, rx]) => rx.test(p))?.[0];
+const CODE = /\.(m?[jt]sx?|cjs|css|scss|py|go|rs|java|cs|php|rb|sql|vue|svelte|ink|ps1|sh)$/i;
+const SIDE_TEXT = /(^|\/)((readme|changelog|claude|agents|skill|license)[^/]*|notes?|catatan|todo|design-guide|guide)\.\w+$|(^|\/)(plans|templates|system-prompts|node_modules|\.claude)\//i;
+const REPORTS = /(^|\/)(reports?|laporan|docs?|konsep|research|riset|deck)\//i;
+export function mainFiles({ review, files, cwd, index = {} }) {
+  const list = (review.changes || []).map((c) => ({ c, p: String(c.path || '').replace(/\\/g, '/') })).filter(({ c, p }) => p && c.action !== 'deleted');
+  const marked = list.some(({ c }) => c.main || c.option), code = list.some(({ p }) => CODE.test(p));
+  const picked = list.filter(({ c, p }) => {
+    if (marked) return c.main || c.option;
+    const kind = kindOfMain(p);
+    if (!kind || SIDE_TEXT.test(p)) return false;
+    if (kind === 'text') return REPORTS.test(p) || !code;
+    if (kind === 'page') return REPORTS.test(p) || c.action === 'added' || /(^|\/)(design|mock\w*|prototype)\//i.test(p);
+    return kind !== 'audio' && kind !== 'other' ? true : c.action === 'added';
+  });
+  return picked.slice(0, 30).map(({ c, p }) => {
+    const abs = files?.find((f) => f.path === c.path)?.abs || resolveHandinPath(cwd, c.path, index);
+    const out = { path: c.path, abs, name: p.split('/').pop(), note: c.note || '', kind: kindOfMain(p) || (IMAGE_EXT.test(p) ? 'image' : 'other'), first: !!c.main || REPORTS.test(p) || kindOfMain(p) !== 'page', ...(c.option ? { option: String(c.option) } : {}) };
+    try {
+      const st = fs.statSync(abs);
+      if (!st.isFile()) return null;
+      Object.assign(out, { size: st.size, changed: st.mtimeMs > (review.createdAt || Date.now()) + 5000 });
+    } catch { out.missing = true; }
+    return out;
+  }).filter(Boolean);
+}
+
 // ---- images -------------------------------------------------------------------------------
 // The agent's own list first (with captions and before shots), then every image in the changes.
 export function collectVisuals(visuals, changes) {
