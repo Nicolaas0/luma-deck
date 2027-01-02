@@ -401,12 +401,10 @@ function pjgWire(box) {
     <div class="pjg-head">
       <h1>Projects</h1><span class="pjg-sum"></span>
       <label class="mx-search pjg-q">${ico('search')}<input type="search" placeholder="Find" aria-label="Find a project by name or folder" autocomplete="off" spellcheck="false"></label>
-      <button class="btn" type="button" data-sync-all hidden></button>
       <button class="btn primary" type="button" data-new-project>${ico('plus')}New project</button>
     </div>
     <div class="pjg-grid"></div>
   </div>`;
-  syPaintButton(); // ui/js/sync.js
   const q = $('.pjg-q input', box), grid = $('.pjg-grid', box);
   q.value = pjgQ;
   q.addEventListener('input', () => { pjgQ = q.value; projectGallery(); });
@@ -416,7 +414,6 @@ function pjgWire(box) {
   });
   box.addEventListener('click', (e) => {
     if (e.target.closest('[data-new-project]')) { pjNewProject(); return; }
-    if (e.target.closest('[data-sync-all]')) { syncOpen(); return; }
     const b = e.target.closest('[data-s]');
     if (b) {
       const k = b.dataset.s, same = k === (PREF.pjSort || 'recent');

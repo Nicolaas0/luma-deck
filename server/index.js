@@ -21,6 +21,8 @@ import { PageView } from './page-view.js';
 import { LiveBrowser } from './browser.js';
 import { ServerWatch, fillCommand, lumaAddress } from './server-watch.js';
 import { ProjectSync } from './sync.js';
+import { AutoSync } from './sync-auto.js';
+import { FarSessions } from './far-sessions.js';
 import { ExtensionLink, extensionState, extensionSend } from './extension.js';
 import { generateTitle } from './title.js';
 import { planUsage, onUsage, forgetUsage } from './usage.js';
@@ -176,6 +178,17 @@ process.on('exit', () => devServers.stopAll());
 
 const external = new ExternalWatcher({ onChange: (sessions) => broadcast('external', annotateExternal(sessions)) });
 external.start();
+// Auto sync (server/sync-auto.js): when the projects that have it on are synced by themselves.
+const autoSync = projectSync && new AutoSync(projectSync, { outside: () => annotateExternal(external.sessions).filter((e) => e.active && !e.managedId).map((e) => e.cwd), log: (l) => store.serverLog(l) });
+if (autoSync) {
+  autoSync.on('change', (s) => broadcast('auto-sync', s));
+  autoSync.on('say', (list) => broadcast('auto-sync-say', list)); // a notification
+  manager.beforeStart = (s) => autoSync.before(s);
+  setTimeout(() => autoSync.start(), 2000); // before the connection of serverWatch is there
+}
+// The sessions of the Luma on that server, in the session list here (server/far-sessions.js): to look at only.
+const farSessions = projectSync && new FarSessions(projectSync, autoSync, { dataDir: DATA_DIR });
+if (farSessions) { farSessions.on('change', (f) => broadcast('far-sessions', f)); setTimeout(() => farSessions.start(), 2000); }
 
 function annotateExternal(list) {
   const managed = new Map(store.sessions.filter((s) => s.claudeSessionId).map((s) => [s.claudeSessionId, s]));
@@ -450,8 +463,7 @@ const watched = () => { if (!serverWatch) throw new Error('There is no Server pa
 route('PUT', '/api/server', ({ body }) => {
   const w = watched(), host = String(body.host || '');
   if (host && !w.hosts().includes(host)) throw new Error('That server is not in your SSH config');
-  store.setSettings({ serverHost: host });
-  w.changed();
+  if (host !== w.host) { store.setSettings({ serverHost: host }); w.changed(); } // the same one again only reads the SSH config: its terminal stays
   return w.public();
 });
 route('POST', '/api/server/clear', () => watched().clearAlerts());
@@ -474,7 +486,11 @@ route('GET', '/api/sync', () => syncing().public(true));
 route('GET', '/api/sync/file', ({ query }) => syncing().file(query.get('key'), query.get('name')));
 route('POST', '/api/sync/check', () => syncing().check());
 route('POST', '/api/sync/pull', ({ body }) => syncing().pull(body.keys, body.picks));
-route('POST', '/api/sync/undo', () => syncing().undo());
+route('POST', '/api/sync/undo', ({ body }) => syncing().undo(body?.id));
+route('POST', '/api/sync/close', () => { const out = syncing().closed(); autoSync.tick(); return out; }); // the merge screen was shut
+route('GET', '/api/sync/auto', () => syncing() && autoSync.view());
+route('POST', '/api/sync/auto', ({ body }) => syncing() && autoSync.set(body.id, !!body.on));
+route('POST', '/api/sync/join', ({ body }) => syncing() && autoSync.join(String(body.key || ''), !!body.yes)); // a project that is only on the server
 route('POST', '/api/mcp/scan', () => mcp.scan());
 route('POST', '/api/mcp/logo', ({ body }) => mcp.setCustomLogo(body.name, body.data));
 route('POST', '/api/mcp/logo/fetch', ({ body }) => mcp.fetchLogo(body.name));
@@ -520,6 +536,8 @@ route('GET', '/api/state', () => ({
   browser: browserState(),
   server: serverWatch?.public() || null,
   sync: projectSync?.public() || null,
+  autoSync: autoSync?.public() || null,
+  farSessions: farSessions?.public() || null,
   discord: discord.public(),
   meta: { models: MODEL_CHOICES, permissionModes: PERMISSION_MODES, efforts: EFFORTS, colors: NAKAMA_COLORS, icons: listIcons(), prices: MODEL_PRICES, presets: TEAM_PRESETS, teamTags: TEAM_TAGS, tokenMix: TOKEN_MIX, running: manager.listRunning(), claudeLogin: loginCommand(), folderDialog: process.platform === 'win32', cloudflared: !!findCloudflared() },
 }));
@@ -975,6 +993,7 @@ function shutdown() {
   manager.closing = true;
   devServers.stopAll();
   browser.close().catch(() => {});
+  farSessions?.stop();
   serverWatch?.stop();
   for (const id of manager.listRunning()) manager.stopForShutdown(id);
   store.flushSync();

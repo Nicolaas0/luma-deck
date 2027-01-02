@@ -260,7 +260,14 @@ function setServer(url) {
   tellPlaces();
 }
 ipcMain.on('luma:places', (ev) => { if (placeOf(ev.sender)) tellPlaces(); });
-ipcMain.on('luma:go', (ev, where) => { if (placeOf(ev.sender)) goTo(String(where)); });
+ipcMain.on('luma:go', (ev, where, session) => { if (!placeOf(ev.sender)) return; if (where === 'server' && session) openSession(String(session)); goTo(String(where)); });
+// One session of the server, from the list on the laptop. A page that is there already opens it itself, so nothing typed in it is lost.
+function openSession(id) {
+  if (!serverUrl || !/^[\w-]{1,64}$/.test(id)) return;
+  farAt = `${serverUrl}/#sessions/${id}`;
+  if (!farLoaded() || away) return; // the page opens at farAt when it comes
+  wins.server.webContents.executeJavaScript(`typeof selectSession === 'function' && typeof S === 'object' && !!S.booted && (selectSession('${id}'), true)`).catch(() => false).then((done) => { if (!done && farLoaded() && !away) openServer(); });
+}
 ipcMain.on('luma:server', (ev, url) => { if (placeOf(ev.sender) === 'laptop') setServer(String(url)); });
 ipcMain.on('luma:waiting', (ev, n) => { if (placeOf(ev.sender) === 'laptop') { waitingHere = Math.max(0, Math.floor(Number(n)) || 0); tellPlaces(); } });
 ipcMain.handle('luma:retry', (ev) => (placeOf(ev.sender) === 'server' ? far.connect().then((ok) => { if (ok && away) openServer(); return ok; }) : false));

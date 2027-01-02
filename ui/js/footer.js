@@ -1,5 +1,5 @@
 // ---- the footer's own items (design/status-bar-2026-12-26, "Gabungan"): what is working now on the left, the uncommitted files
-// of the project you are in and this computer's memory on the right. Usage is ui/dash.js, sharing viewer.js, updates update.js.
+// of the project you are in and this computer's memory on the right. Auto sync is sync-auto.js, usage ui/dash.js, sharing viewer.js, updates update.js.
 // An item with nothing to say is hidden, so a quiet Luma keeps a quiet bar.
 const FT_RAM_EVERY = 15000, FT_GIT_EVERY = 60000;
 
@@ -46,7 +46,7 @@ async function loadRam() {
   paintRam();
 }
 
-function paintFooter() { paintRunning(); paintGit(); }
+function paintFooter() { paintRunning(); paintGit(); saFooter(); }
 function initFooter() {
   $('#sb-run').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sid]'); if (!b) return;
@@ -60,6 +60,7 @@ function initFooter() {
     const pid = e.target.closest('[data-pid]')?.dataset.pid; if (!pid) return;
     if (S.view === 'projects') pjSelect(pid, 'dev'); else ftGo(() => { S.sel.project = pid; S.sel.pnode = 'dev'; showView('projects'); });
   });
+  $('#sb-sync').addEventListener('click', (e) => { const x = e.target.closest('button') && saNow(); if (x) x.show ? syncOpen(true) : saGo(x.id); }); // ui/js/sync-auto.js
   paintFooter(); loadRam();
   setInterval(loadRam, FT_RAM_EVERY);
   setInterval(() => { if (!document.hidden) paintFooter(); }, FT_GIT_EVERY / 2); // the minutes, and git once its last read is a minute old

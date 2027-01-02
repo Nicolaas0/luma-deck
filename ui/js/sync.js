@@ -1,9 +1,10 @@
 // ---- Sync all: this computer and the Luma on the owner's server, brought to the same version (server/sync.js) ----------
-// The button on the Projects page opens one dialog. It looks what is new on either side and shows it like a code merge: the files,
+// Sync all in the server's menu in the top bar (svItems in ui/js/server.js) opens one dialog. It looks what is new on either side and shows it like a code merge: the files,
 // by the session that changed them, and both versions of the open one. Where both sides changed the same lines the owner picks; then
 // both sides are written. The numbers come over the `sync` event; the names,
 // sessions and choices only with an answer. A sync goes on when the dialog is closed, and the last one can be taken back.
-const SY = { d: null, off: new Set(), on: new Set(), more: {}, open: new Set(), picks: {}, was: null, sel: null, files: {}, mode: 'compare', at: '', to: '' }; // was: the choices before all were made at once, sel: the open file, files: what the server said of each, at: the choice last looked at, to: the one to scroll to
+// Its second tab, Auto sync, is ui/js/sync-auto.js.
+const SY = { d: null, off: new Set(), on: new Set(), more: {}, open: new Set(), picks: {}, was: null, sel: null, files: {}, mode: 'compare', at: '', to: '', tab: 'now', looked: false, want: '' }; // tab: 'now' or 'auto', looked: this dialog has asked for the news, want: the project to open first, was: the choices before all were made at once, sel: the open file, files: what the server said of each, at: the choice last looked at, to: the one to scroll to
 const syNum = (n) => Number(n || 0).toLocaleString('en-US');
 const syFiles = (n) => pjCount(n, 'file').replace(/^\d+/, syNum(n));
 const syCan = () => !!(S.sync && S.server && !S.server.local && S.server.host);
@@ -17,8 +18,7 @@ const syLeft = (p) => sySpots(p).filter((x) => !SY.picks[x.id]).length;
 
 function syncArrived(s) {
   for (const p of s.projects) if (p.changes) SY.more[p.key] = p;
-  const was = S.sync?.phase; S.sync = s;
-  syPaintButton();
+  const was = S.sync?.phase; S.sync = s; saFooter();
   if (was === 'checking' && s.phase === 'ready') { const n = s.projects.filter((p) => !p.isNew && syNews(p)); if (n.length === 1) SY.open.add(n[0].key); SY.sel = null; SY.files = {}; }
   if (SY.d) return syPaint();
   if ((was === 'pulling' && s.phase === 'done') || (was === 'undoing' && s.phase === 'undone')) { // finished with the dialog closed
@@ -26,31 +26,27 @@ function syncArrived(s) {
     toast(s.phase === 'undone' ? (bad ? 'Undo finished, not everything went back' : 'The sync is taken back') : bad ? 'Sync finished, not everything came along' : 'Projects are synced', bad, { label: 'Show', run: () => syncOpen(true) });
   }
 }
-function syPaintButton() {
-  const b = $('[data-sync-all]'); if (!b) return;
-  b.hidden = !syCan();
-  const on = syBusy(), html = on ? '<span class="up-spin"></span>Syncing' : `${ico('sync')}Sync all`;
-  if (b._h !== html) { b.innerHTML = html; b._h = html; }
-  b.title = on ? 'Show how far it is' : `Bring this computer and ${syHost()} to the same version`;
-}
 
-// show: open on the last result instead of looking again
-async function syncOpen(show = false) {
-  if (SY.d) return;
+// show: open on the last result instead of looking again. tab: 'auto' opens on the switches, which needs no look.
+async function syncOpen(show = false, tab = 'now') {
+  if (SY.d) return syTab(tab);
+  SY.tab = tab; SY.looked = show;
   const d = SY.d = document.createElement('dialog');
   d.className = 'modal sy'; d.setAttribute('aria-labelledby', 'sy-title');
   d.innerHTML = `<div class="m-card">
-    <div class="sy-head"><h2 class="m-t" id="sy-title"></h2><p class="m-p" role="status"></p></div>
+    <div class="sy-head"><div class="sy-top"><h2 class="m-t" id="sy-title"></h2><div class="seg sy-tabs" role="group" aria-label="Show"><button type="button" data-tab="now">Sync all</button><button type="button" data-tab="auto">Auto sync</button><span class="thumb"></span></div></div><p class="m-p" role="status"></p></div>
     <div class="sy-list"></div>
     <div class="m-act"><button type="button" class="btn quiet lead" data-sy="undo">Undo last sync</button><button type="button" class="btn" data-sy="next">Next choice</button><button type="button" class="btn" data-sy="close"></button><button type="button" class="btn primary" data-sy="go"></button></div>
   </div>`;
   document.body.appendChild(d);
-  const close = () => { if (SY.d !== d) return; SY.d = null; d.classList.add('out'); setTimeout(() => { d.close(); d.remove(); }, 140); };
+  const close = () => { if (SY.d !== d) return; SY.d = null; api('POST', '/api/sync/close').catch(() => {}); d.classList.add('out'); setTimeout(() => { d.close(); d.remove(); }, 140); };
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   d.addEventListener('click', (e) => {
     if (e.target === d) return close();
     const b = e.target.closest('button'); if (!b) return;
     const k = b.dataset.sy;
+    if (b.dataset.tab) return syTab(b.dataset.tab);
+    if (b.dataset.sa) return saClick(b.dataset.sa, b.dataset.id);
     if (b.dataset.file) return sySelect(b.dataset.p, b.dataset.file);
     if (b.dataset.mode) { SY.mode = b.dataset.mode; return syPaint(); }
     if (b.dataset.every) return syEvery(syProj(b.dataset.p), b.dataset.every);
@@ -64,15 +60,25 @@ async function syncOpen(show = false) {
     SY.open.has(k) ? SY.open.delete(k) : SY.open.add(k); syPaint();
   });
   d.addEventListener('change', (e) => {
+    if (e.target.dataset.auto) return saSwitch(e.target);
     const k = e.target.dataset.tick, p = S.sync.projects.find((x) => x.key === k); if (!p) return;
     const set = p.isNew ? SY.on : SY.off; e.target.checked === p.isNew ? set.add(k) : set.delete(k); syPaint();
   });
   syPaint(); d.showModal(); $('[data-sy="close"]', d).focus();
-  if (syBusy() || S.sync.phase === 'checking' || show) return syNames();
+  syTab(tab);
+}
+function syTab(tab) {
+  SY.tab = tab; syPaint();
+  if (tab === 'auto') {
+    if (SY.looked && !syBusy()) { SY.looked = false; api('POST', '/api/sync/close').catch(() => {}); } // not choosing any more: an auto sync may go on, and a way back looks again
+    return saLoad();
+  }
+  if (syBusy() || S.sync.phase === 'checking' || SY.looked) return syNames();
   syCheck();
 }
 async function syNames() { try { syncArrived(await api('GET', '/api/sync')); } catch { /* the numbers are there, the names are not */ } }
 async function syCheck() {
+  SY.looked = true;
   SY.off.clear(); SY.on.clear(); SY.open.clear(); SY.more = {}; SY.was = null; // choices stay: they belong to the text they were made for
   try { syncArrived(await api('POST', '/api/sync/check')); } catch (e) { syncArrived({ ...S.sync, phase: 'error', error: e.message, projects: [] }); }
 }
@@ -81,7 +87,7 @@ async function syPull() {
   SY.open.clear();
   try { syncArrived(await api('POST', '/api/sync/pull', { keys: list.map((p) => p.key), picks })); } catch (e) { for (const p of list) if (sySpots(p).length) SY.open.add(p.key); syPaint(); toast(e.message, true); }
 }
-async function syUndo() { SY.open.clear(); try { syncArrived(await api('POST', '/api/sync/undo')); } catch (e) { toast(e.message, true); } }
+async function syUndo(id) { SY.open.clear(); SY.looked = true; try { syncArrived(await api('POST', '/api/sync/undo', { id })); SY.tab = 'now'; syPaint(); } catch (e) { toast(e.message, true); } }
 
 function syLine(p) { // what a row says under the name
   const host = esc(syHost()), undone = S.sync.phase === 'undone' || S.sync.phase === 'undoing';
@@ -112,7 +118,8 @@ function syGroups(p) {
 // Every choice of the ticked projects, in the order of the list.
 const syAll = () => S.sync.projects.filter(syTicked).flatMap((p) => (syGroups(p)?.ask || []).flatMap((f) => syOf(p, f.name).map((x) => ({ key: p.key, name: f.name, id: x.id }))));
 function syFirst() {
-  for (const p of S.sync.projects) { const g = syNews(p) && !p.isNew && syGroups(p), f = g && (g.ask[0] || g.auto[0] || g.here[0]?.files[0] || g.there[0]?.files[0]); if (f) return { key: p.key, name: f.name }; }
+  const want = S.sync.projects.find((p) => p.id && p.id === SY.want); SY.want = '';
+  for (const p of want ? [want, ...S.sync.projects] : S.sync.projects) { const g = syNews(p) && !p.isNew && syGroups(p), f = g && (g.ask[0] || g.auto[0] || g.here[0]?.files[0] || g.there[0]?.files[0]); if (f) return { key: p.key, name: f.name }; }
   return null;
 }
 function sySelect(key, name, spot = '') {
@@ -163,10 +170,10 @@ function syRail(p) {
   const notes = [
     ...p.working.map((s) => `<p class="warn">S-${s.code} is still working on it ${s.side === 'here' ? 'here' : `on ${host}`}. Better wait until it is done.</p>`),
     p.isNew && `<p>Goes to ${esc(p.path)}</p>`].filter(Boolean).join(''), gone = [p.gone.here && `<p>${syFiles(p.gone.here)} deleted here, kept on ${host}</p>`, p.gone.there && `<p>${syFiles(p.gone.there)} deleted on ${host}, kept here</p>`].filter(Boolean).map((x) => x.replace('<p>', '<p class="mg-rest">')).join('');
-  const own = sySpots(p).length, left = syLeft(p);
+  const own = sySpots(p).length, left = syLeft(p), stop = saLast(p.id)?.state === 'brake' ? `<p class="warn">Auto sync stopped here: it would replace ${syFiles(saLast(p.id).over)}. Look through them, then sync it from here.</p>` : '';
   return `<section class="mg-p"><div class="mg-ph opt-in"><input type="checkbox" id="${id}" data-k="t ${esc(p.key)}" data-tick="${esc(p.key)}"${syTicked(p) ? ' checked' : ''} aria-label="Sync ${esc(p.name)}">
       <button type="button" data-k="${esc(`p ${p.key}`)}" data-sy="${esc(p.key)}" aria-expanded="${open}">${here ? projLogo(here, 20) : projLogoFrom({ ini: projIni(p.name), color: p.color, seed: p.name }, 20)}<b>${esc(p.name)}</b>${p.isNew ? '<span class="pill">New project</span>' : ''}<em>${syFiles(n)}</em>${ico('chevron')}</button></div>
-    ${!g ? '' : `${notes}${g.ask.length ? head('Choose', left ? `${syNum(own - left)} of ${syNum(own)} done` : 'all done', 'Both sides changed the same lines') + syEveryBar(p) + files(g.ask) : ''}
+    ${!g ? '' : `${stop}${notes}${g.ask.length ? head('Choose', left ? `${syNum(own - left)} of ${syNum(own)} done` : 'all done', 'Both sides changed the same lines') + syEveryBar(p) + files(g.ask) : ''}
       ${g.auto.length ? head('Joined for you', syNum(g.auto.length), 'Both sides changed, in different places') + files(g.auto) : ''}
       ${p.up ? head(`To ${host}`, syNum(p.up), 'Changed on this computer') + sessions(g.here) : ''}
       ${p.down ? head(`To this computer`, syNum(p.down), `Changed on ${host}`) + sessions(g.there) : ''}${gone}`}</section>`;
@@ -267,13 +274,16 @@ function syRow(p) {
 }
 function syPaint() {
   const d = SY.d, s = S.sync; if (!d) return;
+  for (const b of $$('.sy-tabs button', d)) { b.classList.toggle('on', b.dataset.tab === SY.tab); b.setAttribute('aria-pressed', b.dataset.tab === SY.tab); }
+  segThumb($('.sy-tabs', d));
+  if (SY.tab === 'auto') return saPaint(d);
   const list = s.projects, news = list.filter((p) => syNews(p) > 0 || p.isNew), pick = list.filter(syTicked), bad = list.some((p) => p.state === 'error' || p.failedCount), left = pick.reduce((n, p) => n + syLeft(p), 0), own = pick.reduce((n, p) => n + sySpots(p).length, 0), wide = s.phase === 'ready' && !!news.length;
   const host = esc(syHost());
   const [title, text] = {
     pulling: ['Syncing', 'You can close this and keep working. Luma tells you when it is done.'],
     undoing: ['Taking the sync back', 'You can close this and keep working. Luma tells you when it is done.'],
     done: bad ? ['Not everything came along', 'What is named below was left as it was. Check again to bring it along.'] : ['Both sides have the same version', 'A page that is open in Luma shows the new version after a reload.'],
-    undone: bad ? ['Not everything went back', 'What is named below was left as it is.'] : ['The sync is taken back', `This computer and ${host} are as they were before it.`],
+    undone: bad ? ['Not everything went back', 'What is named below was left as it is.'] : ['The sync is taken back', `This computer and ${host} are as they were before it.${list.some((p) => S.autoSync?.projects[p.id]?.why === 'undo') ? ' Auto sync stays off there until you turn it on again.' : ''}`],
     ready: news.length ? [`Merge this computer and ${host}`, own ? `${left ? `In ${pjCount(own, 'place')} both sides changed the same lines. Choose what stays there` : 'All choices are made'}. Everything else is joined by itself, and nothing is deleted.` : 'Nothing to choose: the newest work of both sides is joined by itself, and nothing is deleted.'] : ['Everything is up to date', `This computer and ${host} have the same project files.`],
     error: [`Could not check ${host}`, `${esc(s.error)}. Nothing was changed.`],
   }[s.phase] || [`Checking ${host}`, 'Comparing every project on both sides. Nothing changes yet.'];

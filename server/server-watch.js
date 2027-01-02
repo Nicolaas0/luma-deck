@@ -1,6 +1,6 @@
 // The Server page (ui/js/server.js): one Linux server of the owner, watched over SSH from this computer, and a terminal in it.
 //
-// 1. Which server: a Host of ~/.ssh/config, picked by the owner on the page (settings.serverHost). The address, the user and the
+// 1. Which server: a Host of ~/.ssh/config, picked by the owner in Settings > Your server (settings.serverHost). The address, the user and the
 //    key stay in that file; Luma never asks for or stores a password, and never accepts a new host key by itself.
 // 2. Watching: one quiet SSH connection stays open. A small read-only script (WATCH) runs at the other end and answers when
 //    asked: every 3 s while the page is open, once a minute otherwise. What it notices (no answer, a restart nobody saw, a full
@@ -32,6 +32,7 @@ const HOST_RE = /^[\w][\w.@-]{0,99}$/, UNIT_RE = /^[\w][\w.@:-]{0,99}$/, TTY_RE 
 const REFUSED = /permission denied|host key verification failed|identification has changed|no such identity|bad configuration|unprotected private key|too many authentication/i;
 
 // Reads one line per question from stdin and ends every answer with the marker. Reads only, except `s`: the terminal's size. `p`: what runs in the terminal.
+// `w`: the projects and sessions of the Luma there, for an auto sync (server/sync-auto.js), packed; nothing when they are as in the stamp given.
 const WATCH = (mark) => `export LC_ALL=C
 printf 'host=%s\\nuser=%s\\n' "$(hostname)" "$(id -un)"
 (. /etc/os-release && printf 'os=%s\\n' "$PRETTY_NAME") 2>/dev/null
@@ -56,6 +57,11 @@ while IFS= read -r line; do
     fi ;;
   l) journalctl -u "$2" -n 200 --no-pager -q -o short-unix 2>&1 ;;
   s) stty -F "$2" cols "$3" rows "$4" 2>&1 ;;
+  w) d=$(systemctl show -p WorkingDirectory --value luma 2>/dev/null)/data
+    now=$(stat -c %i:%Y:%s "$d/projects.json" "$d/sessions.json" 2>/dev/null | tr '\\n' ,)
+    printf 'now=%s\\nstamp=%s\\n' "$(date +%s%3N)" "$now"
+    [ "$now" = "$2" ] || { cat "$d/projects.json"; printf '\\0'; cat "$d/sessions.json"; } 2>/dev/null | gzip -1c | base64 -w 0
+    echo ;;
   p) ps -o stat=,args= -t "\${2#/dev/}" 2>/dev/null ;;
   esac
   echo ${mark}
@@ -92,16 +98,23 @@ export function lumaAddress(json, port = 4310) {
   return '';
 }
 
-// The names in ~/.ssh/config that can be used as they are (no patterns).
+// The names in ~/.ssh/config that can be used as they are (no patterns). Not the ones for a Git service: there is no shell behind them.
+const GIT_HOST = /(^|\.)(github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|dev\.azure\.com|visualstudio\.com|sr\.ht)$/i;
 export function sshHosts(file) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
-  const out = [];
+  const out = [], git = new Set();
+  let block = []; // the names the lines below are for
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*host[\s=]+(.+?)\s*$/i.exec(line);
-    if (m) for (const h of m[1].split(/\s+/)) if (HOST_RE.test(h) && !out.includes(h)) out.push(h);
+    const [, key, val] = /^\s*(host|match|hostname|user)[\s=]+(.+?)\s*$/i.exec(line) || [];
+    if (!key) continue;
+    if (/^match$/i.test(key)) block = [];
+    else if (/^host$/i.test(key)) {
+      block = val.split(/\s+/).filter((h) => HOST_RE.test(h));
+      for (const h of block) { if (GIT_HOST.test(h)) git.add(h); if (!out.includes(h)) out.push(h); }
+    } else if (/^user$/i.test(key) ? val === 'git' : GIT_HOST.test(val)) block.forEach((h) => git.add(h));
   }
-  return out;
+  return out.filter((h) => !git.has(h));
 }
 
 // The lines of one `t` answer as numbers; `was` is the cpu line of the answer before it.

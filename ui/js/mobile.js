@@ -68,6 +68,7 @@ function mbMore() {
   const foot = (id, icon) => { const b = $(id); return b.hidden ? [] : [{ icon, label: b.getAttribute('aria-label') || b.textContent.trim(), run: () => b.click() }]; };
   mbSheet('More', [
     ...$$('.navbtn').filter((b) => !b.hidden && MB_MORE.includes(b.dataset.view)).map((b) => ({ icon: b.dataset.icon, label: text($('.l', b)) || $('.l', b).textContent, sub: $('.nb-tip .c', b).textContent, on: b.dataset.view === S.view, run: () => b.click() })),
+    ...(syCan() ? [{ icon: 'sync', label: 'Sync all', sub: syBusy() ? 'Syncing' : '', run: () => syncOpen() }] : []),
     null,
     ...foot('#tb-update', 'download'), ...foot('#tb-share', 'link'),
     ...(use ? [{ icon: 'gauge', label: 'Plan usage', sub: use, run: openHome }] : []),

@@ -6,144 +6,172 @@
 <meta name="color-scheme" content="light dark">
 <title>[[Document title]]</title>
 <style>
-/* Luma house HTML style: compact soft panels, Notion-like colour and lines. Tokens first, components use tokens only.
-   If you change this block, change it in template.html AND guide.html (byte-identical), then run: node check-style.cjs */
+/* Luma house HTML style: an open page. Big type, white space and hairlines do the grouping, not boxes. Black and white controls,
+   one blue for what is in focus. Only comparisons (section.compare) are panels, on a dotted canvas.
+   Tokens first, components use tokens only. This file is the one source: report.cjs puts this block into every report. */
 :root {
-  color-scheme: light;
-  /* colour: canvas, panels, surfaces, lines (warm Notion greys) */
-  --canvas: #F7F7F5;           /* page background behind the panels */
-  --page: #FFFFFF;             /* panels and floating tiles */
-  --surface: #F5F5F3;          /* cards, callouts, code inside a panel */
-  --line: #EAEAE8;
+  color-scheme: light dark;
+  /* colour: canvas, panels, surfaces, lines (cool greys) */
+  --canvas: light-dark(#F0F2F7, #0B0C0E);      /* page background behind comparisons */
+  --page: light-dark(#FCFCFE, #131416);        /* the page itself, comparison panels, floating bars */
+  --surface: light-dark(#F0F2F7, #1F1F21);     /* code, question bubble, chips */
+  --nested: light-dark(#E6E9F0, #2A2A2C);      /* stage, switch track, key caps, the open row */
+  --line: light-dark(#DFE2E7, #262729);
+  --line-2: light-dark(#C8CBD0, #3C3D3E);      /* stronger line: dashed boxes, split of the stage */
   /* colour: text */
-  --ink: #37352F;
-  --ink-2: #55534E;            /* lead and card text */
-  --muted: #6E6D69;
-  --faint: #91908C;            /* marks only (hollow dots, sparklines), never text */
-  /* colour: accent (Notion blue). --accent for fills and marks. --accent-text for links, buttons, blue text. */
-  --accent: #2383E2;
-  --accent-text: #1A6DBF;
-  --accent-on: #FFFFFF;        /* text on a solid --accent-text fill */
-  --accent-tint: #E7F3F8;      /* pill, hot card */
-  --ring: #C9E0F5;
+  --ink: light-dark(#17191F, #F4F4F5);
+  --ink-2: light-dark(#3C4047, #CECECF);       /* lead and card text */
+  --muted: light-dark(#545860, #9D9E9F);
+  --faint: light-dark(#8F9299, #71717A);       /* marks only (hollow dots, sparklines), never text */
+  /* colour: solid controls are ink on page. Blue only marks focus and the picked thing. */
+  --action: light-dark(#17191F, #F2F2F2);
+  --action-on: light-dark(#F9FAFC, #17191F);
+  --accent: light-dark(#2563EB, #3B82F6);
+  --accent-text: light-dark(#1D4ED8, #60A5FA);
+  --accent-tint: light-dark(#E3EBFD, #17233B);
+  --ring: light-dark(#C5D6FB, #25406F);
+  /* the two sides of a comparison: A = black, B = light blue */
+  --side-b: light-dark(#DFEEFF, #14283C);
+  --side-b-line: light-dark(#C0D9F3, #2B3F54);
+  --side-b-ink: light-dark(#2D5B88, #9CC2EA);
   /* colour: status. Mark colour (dot, icon) + tint (background). Text on a tint stays --ink. */
-  --done: #448361;   --done-tint: #EDF3EC;
-  --amber: #B07A1A;  --amber-tint: #FBF3DB;
-  --risk: #D44C47;   --risk-tint: #FDEBEC;
-  /* colour: chart series, fixed order (Apple system hues; checked for colour blindness) */
-  --c1: #007AFF; --c2: #FF9500; --c3: #30B0C7; --c4: #FF2D55; --c5: #AF52DE; --c6: #34C759;
-  /* type */
-  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif;
+  --done: light-dark(#127238, #4ADE80);   --done-tint: light-dark(#E4F0EA, #16281D);
+  --amber: light-dark(#A9430A, #FB923C);  --amber-tint: light-dark(#F7E9E2, #2C2018);
+  --risk: light-dark(#B91C1C, #F87171);   --risk-tint: light-dark(#F8E6E8, #2C1C1D);
+  /* colour: chart series, fixed order (checked for colour blindness) */
+  --c1: light-dark(#007AFF, #0A84FF); --c2: light-dark(#FF9500, #D07A00); --c3: light-dark(#30B0C7, #2A9CB0);
+  --c4: light-dark(#FF2D55, #F5385E); --c5: light-dark(#AF52DE, #B05CDF); --c6: light-dark(#34C759, #2EA44F);
+  /* type: Inter comes in with report.cjs, the system font stands in without it */
+  --font: "Inter Report", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, monospace;
   /* spacing, radius, depth, motion */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
-  --radius: 6px;               /* cards, callouts, code, buttons */
-  --radius-lg: 12px;           /* panels, floating tiles, dialog */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px; --s8: 88px;
+  --radius: 10px;              /* callouts, code, buttons, pictures */
+  --radius-lg: 20px;           /* comparison panels, dialog */
+  --radius-bar: 14px;          /* floating bars, the stage */
   --radius-pill: 999px;
-  --shadow: 0 0 0 1px rgb(15 15 15 / 0.05), 0 2px 4px rgb(15 15 15 / 0.04);
-  --shadow-pop: 0 0 0 1px rgb(15 15 15 / 0.05), 0 3px 6px rgb(15 15 15 / 0.10), 0 9px 24px rgb(15 15 15 / 0.20);
-  --measure: 760px;
+  --shadow: 0 0 0 1px light-dark(rgb(23 25 31 / 0.08), rgb(255 255 255 / 0.07)), 0 1px 2px rgb(20 22 27 / 0.05), 0 8px 24px rgb(20 22 27 / 0.06);
+  --shadow-pop: 0 0 0 1px light-dark(rgb(23 25 31 / 0.09), rgb(255 255 255 / 0.1)), 0 1px 2px rgb(20 22 27 / 0.06), 0 12px 32px rgb(20 22 27 / 0.14);
+  --veil: light-dark(rgb(234 237 243 / 0.55), rgb(11 12 14 / 0.5));
+  --measure: 680px;            /* reading text */
+  --measure-doc: 840px;        /* title, tables, charts, pictures, key numbers */
+  --rail: 272px;               /* contents beside the text on a wide screen */
+  --measure-cmp: 1280px;       /* comparisons and the map break out to this width */
+  --ease: cubic-bezier(.2, .8, .2, 1);
   --motion: 200ms;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
-    --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
-    --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
-    --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
-    --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
-    --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
-    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
-  }
-}
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --canvas: #141414; --page: #1F1F1F; --surface: #2A2A2A; --line: #333333;
-  --ink: #E3E3E1; --ink-2: #BDBDBA; --muted: #9B9B9B; --faint: #6F6F6F;
-  --accent: #2E8BEA; --accent-text: #5CA8F0; --accent-on: #111111; --accent-tint: #1A3448; --ring: #234A6B;
-  --done: #4DAB7A; --done-tint: #22362B; --amber: #D6A44A; --amber-tint: #3B3123; --risk: #E5605A; --risk-tint: #3D2524;
-  --c1: #0A84FF; --c2: #D07A00; --c3: #2A9CB0; --c4: #F5385E; --c5: #B05CDF; --c6: #2EA44F;
-  --shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3);
-  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5);
-}
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
 
-/* base: grey canvas, every top-level section is a white panel */
+/* base: one open page; the dotted canvas only behind comparisons */
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.6 var(--font); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
-.doc { max-width: var(--measure); margin: 0 auto; padding: var(--s6) var(--s5) var(--s7); }
-.doc > section { background: var(--page); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--s5) calc(var(--s5) + var(--s1)); margin: var(--s3) 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; overflow-x: clip; background: var(--page); color: var(--ink); font: 17px/1.7 var(--font); letter-spacing: -0.012em; font-feature-settings: "cv11", "ss03"; -webkit-font-smoothing: antialiased; }
+body:has(.doc > .compare) { background: var(--canvas) radial-gradient(circle, color-mix(in srgb, var(--ink) 11%, transparent) 1px, transparent 1.4px) 50% 0 / 24px 24px; }
+.doc { position: relative; max-width: calc(var(--measure-doc) + 48px); margin: 0 auto; padding: 112px var(--s5) 120px; }
+.doc:has(> .compare) { max-width: calc(var(--measure-cmp) + 48px); padding-top: var(--s8); }
+.doc > section { margin: var(--s8) 0 0; }
+/* text next to a comparison: same open layout, the dots stop behind it */
+.doc:has(> .compare) > section:not(.compare) { --surface: var(--nested); margin: 0; padding: var(--s8) 0 var(--s5); background: var(--canvas); box-shadow: 0 0 0 100vmax var(--canvas); clip-path: inset(0 -100vmax); }
+.doc:has(> .compare) > section:not(.compare):last-child { margin-bottom: -120px; padding-bottom: 120px; }
+.doc:has(> .compare) > section:not(.compare) > * { max-width: var(--measure-doc); }
+.doc > section > :is(p, ul, ol, blockquote, pre, .callout, .dialogue):not(.finds) { max-width: var(--measure); }
+.doc > .compare { background: var(--page); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--s5) 28px; margin: var(--s4) 0; }
+.compare, .map { font-size: 15px; line-height: 1.6; letter-spacing: -0.011em; }
 .doc > section > :first-child { margin-top: 0; }
 .doc > section > :last-child { margin-bottom: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--ink); }
 strong, b { font-weight: 600; }
+button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
+kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px; background: var(--nested); color: var(--muted); font: 500 11px/18px var(--font); text-align: center; }
+.ic { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-/* header, lead, headings: semibold, tight */
-.doc-head { margin-bottom: var(--s4); }
-h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 var(--s3); }
-h2 { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: var(--s6) 0 var(--s3); }
-h2 .n { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
-h3 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: var(--s5) 0 var(--s2); }
-.meta, figcaption, .small { color: var(--muted); font-size: 13px; line-height: 1.5; }
-.meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
-.lead { font-size: 18px; line-height: 1.55; color: var(--ink-2); margin: 0 0 var(--s5); }
+/* header, lead, headings: large, semibold, tight */
+.doc-head { margin-bottom: var(--s6); }
+h1 { max-width: 20em; font-size: clamp(34px, 5.2vw, 50px); line-height: 1.1; font-weight: 600; letter-spacing: -0.038em; margin: 0 0 20px; text-wrap: balance; }
+h2 { font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -0.03em; margin: var(--s7) 0 20px; text-wrap: balance; }
+h2 .n { display: table; margin-bottom: 14px; padding: 0 9px; border-radius: 99px; background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 600; line-height: 24px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+h3 { font-size: 19px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em; margin: var(--s6) 0 var(--s2); }
+.compare h2 { font-size: 19px; line-height: 1.4; letter-spacing: -0.022em; }
+.compare h3, .map h3 { font-size: 15.5px; line-height: 1.45; letter-spacing: -0.015em; }
+.meta, figcaption, .small { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.compare figcaption { font-size: 13px; }
+.meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 10px; }
+.lead { max-width: 33em; font-size: 22px; line-height: 1.5; letter-spacing: -0.022em; color: var(--ink); margin: 0; text-wrap: pretty; }
 
 /* prose */
-p { margin: 0 0 var(--s3); }
-ul, ol { margin: 0 0 var(--s3); padding-left: var(--s5); }
-li { margin: var(--s1) 0; }
-blockquote { margin: var(--s4) 0; padding: 0 0 0 var(--s4); border-left: 3px solid var(--ink); }
+p { margin: 0 0 var(--s4); text-wrap: pretty; }
+ul, ol { margin: 0 0 var(--s4); padding-left: 1.3em; }
+li { margin: 10px 0; padding-left: 4px; }
+li::marker { color: var(--muted); }
+/* plain lists: a small dot, or the number in a circle */
+:is(section, .fold-body, .narrow) > :is(ul, ol):not([class]) { list-style: none; padding: 0; counter-reset: li; }
+:is(section, .fold-body, .narrow) > :is(ul, ol):not([class]) > li { position: relative; margin: 14px 0; padding-left: 28px; counter-increment: li; }
+:is(section, .fold-body, .narrow) > ul:not([class]) > li::before { content: ""; position: absolute; left: 4px; top: .68em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+:is(section, .fold-body, .narrow) > ol:not([class]) > li { padding-left: 42px; }
+:is(section, .fold-body, .narrow) > ol:not([class]) > li::before { content: counter(li); position: absolute; left: 0; top: 1px; width: 27px; height: 27px; border-radius: 50%; background: var(--surface); font-size: 13.5px; font-weight: 600; line-height: 27px; letter-spacing: 0; text-align: center; }
+blockquote { margin: var(--s6) 0; padding: 0; font-size: 20px; line-height: 1.5; letter-spacing: -0.02em; }
 blockquote p:last-child { margin-bottom: 0; }
-hr { border: 0; border-top: 1px solid var(--line); margin: var(--s5) 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: var(--s7) 0; }
 
 /* code */
 code { font-family: var(--mono); font-size: 0.85em; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0.15em 0.4em; border-radius: 4px; }
-pre { background: var(--surface); border-radius: var(--radius); padding: var(--s3) var(--s4); margin: var(--s3) 0; overflow-x: auto; font: 13px/1.55 var(--mono); }
+pre { background: var(--surface); border-radius: var(--radius); padding: 20px var(--s5); margin: var(--s5) 0; overflow-x: auto; font: 14px/1.6 var(--mono); }
 pre code { background: none; padding: 0; font-size: inherit; }
 
 /* table: wrap it so it scrolls inside its own box */
-.table-wrap { overflow-x: auto; margin: var(--s3) 0; }
-table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-size: 12px; font-weight: 500; }
+.table-wrap { overflow-x: auto; margin: var(--s5) 0; }
+table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 15.5px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 15px 28px 15px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { padding-top: 0; border-bottom-color: var(--line-2); color: var(--muted); font-size: 14px; font-weight: 500; }
+:is(th, td):last-child { padding-right: 0; }
 tr:last-child td { border-bottom: 0; }
+tbody td { color: var(--ink-2); transition: background-color .15s; }
+tbody td:first-child, tbody td:last-child.num { color: var(--ink); font-weight: 500; }
+tbody tr:hover td { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
+td.idx { width: 1%; padding-right: 18px; }
+td.idx > span { display: block; width: 26px; height: 26px; margin: -1px 0; border-radius: 50%; background: var(--surface); font-size: 13px; font-weight: 600; line-height: 26px; letter-spacing: 0; text-align: center; }
+td.idx + td { color: var(--ink); font-weight: 500; }
 .num { text-align: right; }
 
-/* callouts: note, risk, decision (Notion-style tinted blocks) */
-.callout { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s3) 0; }
+/* callouts: a note is plain text with an icon; only risk and decision get a tint */
+.callout { display: flex; gap: 14px; margin: var(--s5) 0; }
+.callout:is(.risk, .decision) { border-radius: 18px; padding: 20px 24px 20px 20px; }
 .callout.risk { background: var(--risk-tint); }
 .callout.decision { background: var(--amber-tint); }
-.callout > svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
+.callout > svg { flex: none; width: 36px; height: 36px; margin-top: -3px; padding: 9px; border-radius: 50%; background: var(--surface); color: var(--ink-2); }
+.callout:is(.risk, .decision) > svg { background: var(--page); }
 .callout.risk > svg { color: var(--risk); }
 .callout.decision > svg { color: var(--amber); }
 .callout p { margin: 0; }
 
-/* options with one recommended */
-.options { list-style: none; padding: 0; margin: var(--s3) 0; }
-.option { display: flex; gap: var(--s3); border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); margin: var(--s2) 0; }
-.option::before { content: ""; flex: none; width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; border: 2px solid var(--faint); }
-.option.recommended { background: var(--page); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.option.recommended::before { background: var(--accent); border-color: var(--accent); }
-.option p { margin: 0; }
-.option .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 600; }
+/* options with one recommended: rows between hairlines with their letter, the blue one is the pick */
+.options { counter-reset: o; list-style: none; padding: 0; margin: var(--s5) 0; border-bottom: 1px solid var(--line); }
+.option { counter-increment: o; display: flex; gap: 18px; border-top: 1px solid var(--line); padding: 22px 0; margin: 0; }
+.option::before { content: counter(o, upper-alpha); flex: none; width: 34px; height: 34px; margin-top: -3px; border-radius: 50%; background: var(--surface); color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 34px; letter-spacing: 0; text-align: center; }
+.option > div { max-width: var(--measure); }
+.option.recommended::before { background: var(--accent); color: #fff; }
+.option p { margin: 0; color: var(--ink-2); }
+.option .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ink); font-weight: 600; }
 
-/* timeline / steps */
-.steps { list-style: none; padding: 0; margin: var(--s4) 0; }
-.steps li { position: relative; margin: 0; padding: 0 0 var(--s4) 32px; }
+/* timeline / steps: numbers on a line; done is black with a check, the current one blue */
+.steps { counter-reset: st; list-style: none; padding: 0; margin: var(--s5) 0; }
+.steps li { counter-increment: st; position: relative; margin: 0; padding: 2px 0 34px 54px; }
 .steps li:last-child { padding-bottom: 0; }
-.steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); background: var(--page); }
-.steps li::after { content: ""; position: absolute; left: 6px; top: 24px; bottom: 4px; width: 2px; background: var(--line); }
+.steps li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--surface); color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 34px; letter-spacing: 0; text-align: center; }
+.steps li::after { content: ""; position: absolute; left: 16px; top: 42px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--line); }
 .steps li:last-child::after { display: none; }
-.steps li.done::before { background: var(--accent); border-color: var(--accent); }
-.steps li.done::after { background: var(--accent); }
-.steps li.current::before { background: var(--accent); border-color: var(--accent); outline: 4px solid var(--ring); }
+.steps li.done::before { content: "\2713"; background: var(--action); color: var(--action-on); }
+.steps li.done::after { background: var(--ink); }
+.steps li.current::before { background: var(--accent); color: #fff; box-shadow: 0 0 0 5px var(--accent-tint); }
 .steps p { margin: 0; }
-.steps .when { color: var(--muted); font-size: 13px; }
+.steps p + p:not(.when) { color: var(--ink-2); }
+.steps .when { margin-top: 2px; color: var(--muted); font-size: 14.5px; }
 
 /* dialogue: question right, answer left */
-.dialogue { display: flex; flex-direction: column; gap: var(--s3); margin: var(--s4) 0; }
+.dialogue { display: flex; flex-direction: column; gap: var(--s5); margin: var(--s5) 0; }
 .dialogue .who { margin: 0; color: var(--muted); font-size: 13px; }
 .dialogue .q { align-self: flex-end; max-width: 85%; background: var(--surface); border-radius: var(--radius-lg); padding: var(--s3) var(--s4); }
 .dialogue .q p:last-child, .dialogue .a p:last-child { margin-bottom: 0; }
@@ -151,9 +179,9 @@ tr:last-child td { border-bottom: 0; }
 .dialogue .a::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; background: var(--accent); }
 
 /* figure */
-figure { margin: var(--s5) 0; }
+figure { margin: var(--s6) 0; }
 figure > img, figure > svg { display: block; max-width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); }
-figcaption { margin-top: var(--s2); }
+figcaption { margin-top: var(--s3); }
 
 /* figure zoom: figure.fig > button.zoom > img or svg, then figcaption. Opens in dialog.lightbox (script at the end of body). */
 .fig .zoom { display: block; width: 100%; padding: 0; border: 0; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: zoom-in; border-radius: var(--radius); overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--motion) ease; }
@@ -161,7 +189,7 @@ figcaption { margin-top: var(--s2); }
 .fig .zoom > svg { width: 100%; }
 .fig .zoom:hover { box-shadow: var(--shadow-pop); }
 .lightbox { width: 96vw; max-width: 96vw; max-height: 96vh; padding: var(--s6) var(--s4) var(--s4); border: 0; border-radius: var(--radius-lg); background: var(--page); color: var(--ink); box-shadow: var(--shadow-pop); }
-.lightbox::backdrop { background: color-mix(in srgb, var(--canvas) 85%, transparent); }
+.lightbox::backdrop { background: rgb(17 19 24 / 0.5); }
 .lightbox .lb-media > img { display: block; max-width: 100%; max-height: 85vh; width: auto; height: auto; margin: 0 auto; object-fit: contain; }
 .lightbox .lb-media > svg { display: block; width: 100%; height: auto; max-height: 85vh; }
 .lightbox .lb-cap { margin: var(--s2) 0 0; }
@@ -169,61 +197,65 @@ figcaption { margin-top: var(--s2); }
 .lightbox .lb-close:hover { background: var(--surface); color: var(--ink); }
 .lightbox .lb-close svg { width: 18px; height: 18px; }
 
-/* chips, pill, status tags (Notion-style: tinted pill, dark text, coloured dot) */
-.chip { display: inline-flex; align-items: baseline; gap: 2px; border-radius: 4px; background: var(--surface); padding: 1px var(--s2); font-size: 13px; }
+/* chips, pill, status tags (tinted, dark text, coloured dot) */
+.chip { display: inline-flex; align-items: baseline; gap: 2px; border-radius: 6px; background: var(--surface); padding: 1px var(--s2); font-size: 14.5px; }
 .chip .ext { color: var(--muted); }
-.pill, .status { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); padding: 0 var(--s2); font-size: 12px; font-weight: 500; line-height: 1.7; white-space: nowrap; background: var(--accent-tint); color: var(--ink); }
-.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--accent)); }
+.pill, .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 99px; padding: 1px 11px; font-size: 13px; font-weight: 500; line-height: 1.8; white-space: nowrap; background: var(--accent-tint); color: var(--ink); }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot, var(--accent)); }
 .status.done { background: var(--done-tint); --dot: var(--done); }
 .status.open { background: var(--amber-tint); --dot: var(--amber); }
 .status.risk { background: var(--risk-tint); --dot: var(--risk); }
 
-/* fold for appendices */
-details.fold { border-radius: var(--radius); background: var(--surface); margin: var(--s2) 0; }
-details.fold summary { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); cursor: pointer; font-weight: 500; list-style: none; }
+/* fold for appendices: a row between hairlines */
+details.fold { border: solid var(--line); border-width: 1px 0; margin: var(--s5) 0; }
+details.fold + details.fold { margin-top: calc(-1 * var(--s5) - 1px); }
+details.fold summary { display: flex; align-items: center; gap: 10px; padding: var(--s4) 0; cursor: pointer; font-weight: 500; list-style: none; }
 details.fold summary::-webkit-details-marker { display: none; }
 details.fold summary svg { width: 16px; height: 16px; color: var(--muted); transition: transform var(--motion) ease; }
 details.fold[open] summary svg { transform: rotate(90deg); }
-details.fold .fold-body { padding: 0 var(--s3) var(--s3); animation: fold-in var(--motion) ease; }
+details.fold .fold-body { max-width: var(--measure); padding: 0 0 var(--s5) 26px; animation: fold-in var(--motion) ease; }
 details.fold .fold-body > :last-child { margin-bottom: 0; }
 @keyframes fold-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* sources and footnotes */
-.sources { color: var(--muted); font-size: 13px; line-height: 1.5; padding-left: var(--s5); }
+.sources { color: var(--muted); font-size: 15px; line-height: 1.55; }
+.sources li { margin: var(--s2) 0; overflow-wrap: anywhere; }
 sup { line-height: 0; }
 
-/* key numbers and stat tiles: real figures only. On the canvas they float as white tiles.
+/* key numbers: real figures only. Large figures with their label under them, no tiles; after the lead they sit between two hairlines.
    Optional: .delta (good/bad) and data-trend="3,4,5" for a sparkline drawn by the script. */
-.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); margin: var(--s3) 0; }
-.key { border-radius: var(--radius); background: var(--surface); padding: var(--s3) var(--s4); }
-.doc > .keys > .key { border-radius: var(--radius-lg); background: var(--page); box-shadow: var(--shadow); padding: var(--s4) var(--s5); }
-.key .label { display: block; color: var(--muted); font-size: 13px; }
-.key .value { display: block; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
-.key .delta { display: block; color: var(--muted); font-size: 12px; }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s5) var(--s6); margin: var(--s6) 0; }
+.doc > .keys { margin: 56px 0 0; padding: var(--s6) 0; border: solid var(--line); border-width: 1px 0; }
+.keys { overflow: clip; }
+.key { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.key::before { content: ""; position: absolute; left: calc(var(--s6) / -2); top: 4px; bottom: 4px; width: 1px; background: var(--line); }
+.key .value { order: -1; font-size: 38px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.key .label { margin-top: var(--s2); color: var(--muted); font-size: 15px; line-height: 1.45; text-wrap: balance; }
+.key .delta { display: block; margin-top: var(--s1); color: var(--ink-2); font-size: 14px; }
 .key .delta.up::before { content: "\2191"; margin-right: 4px; font-weight: 600; }
 .key .delta.down::before { content: "\2193"; margin-right: 4px; font-weight: 600; }
 .key .delta.good::before { color: var(--done); }
 .key .delta.bad::before { color: var(--risk); }
-.key .spark { display: block; width: 100%; height: 32px; margin-top: var(--s2); overflow: visible; }
+.key .spark { display: block; width: 100%; height: 32px; margin-top: var(--s4); overflow: visible; }
 .spark .sl { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .spark .sd { fill: var(--accent); stroke: var(--page); stroke-width: 2; }
 
 /* charts: figure.chart[data-chart] holds a .table-wrap table + figcaption. The script draws the chart from the table
    and folds the table under it. Types: column, line, area, bar, ring, parts. Optional: data-unit, data-table-label. */
-.chart { position: relative; margin: var(--s5) 0; }
+.chart { position: relative; margin: var(--s6) 0; }
 .chart > .ch-plot { border-radius: 0; box-shadow: none; }
 .s1 { --c: var(--c1); --on: #FFFFFF; } .s2 { --c: var(--c2); --on: #1C1C1C; } .s3 { --c: var(--c3); --on: #1C1C1C; }
 .s4 { --c: var(--c4); --on: #FFFFFF; } .s5 { --c: var(--c5); --on: #FFFFFF; } .s6 { --c: var(--c6); --on: #1C1C1C; }
-.ch-legend { display: flex; flex-wrap: wrap; gap: 2px var(--s3); margin: 0 0 var(--s2); }
-.ch-legend > * { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink-2); font: 500 13px/1.5 var(--font); }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0 0 var(--s4); }
+.ch-legend > * { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink-2); font: 500 14px/1.5 var(--font); }
 .ch-legend button { cursor: pointer; border-radius: 4px; }
 .ch-legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
 .ch-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .ch-legend button[aria-pressed="false"] i { background: var(--line); }
 .ch-plot { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font); }
-.ch-plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.ch-plot text.lbl { fill: var(--ink); font-size: 13px; }
-.ch-plot text.val { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.ch-plot text { fill: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ch-plot text.lbl { fill: var(--ink); font-size: 15px; }
+.ch-plot text.val { fill: var(--ink); font-size: 15px; font-weight: 600; }
 .ch-plot text.in { fill: var(--on); font-size: 12px; font-weight: 600; }
 .ch-plot .grid { stroke: var(--line); stroke-width: 1; }
 .ch-plot .base { stroke: var(--faint); stroke-width: 1; }
@@ -243,34 +275,294 @@ sup { line-height: 0; }
 .ch-tip .r i { flex: none; width: 10px; height: 2px; border-radius: 1px; background: var(--c); }
 .ch-tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ch-tip .r span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.chart > figcaption { margin-top: var(--s1); }
-.chart .ch-data { margin-top: var(--s2); background: none; }
-.chart .ch-data summary { padding: var(--s1) 0; color: var(--muted); font-size: 13px; }
-.chart .ch-data .fold-body { padding: 0; }
+.chart > figcaption { margin-top: var(--s3); }
+.chart .ch-data { margin: var(--s1) 0 0; border: 0; }
+.chart .ch-data summary { padding: var(--s1) 0; color: var(--muted); font-size: 14.5px; }
+.chart .ch-data .fold-body { max-width: none; padding: var(--s3) 0 0; }
 
-/* wide layer: only for visual pages with cards. Plain reports stay at the normal column. */
-.doc.wide { max-width: 1200px; }
-.narrow { max-width: 780px; }
-.grid { display: grid; gap: var(--s3); margin: var(--s3) 0; }
+/* flows: figure.flow holds an ordered list, one li per step, and the script lays it out as a flowchart. figure.mind holds a
+   nested list and becomes a mind map. Without the script both stay a readable list. */
+.flow, .mind { position: relative; }
+.fl-stage { position: relative; overflow: auto; border-radius: var(--radius-lg); --ground: var(--canvas); background: radial-gradient(ellipse at 50% 50%, transparent 20%, var(--ground) 76%), var(--ground) radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px) 50% 0 / 20px 20px; padding: 48px 32px; scrollbar-width: thin; }
+.doc:has(> .compare) .fl-stage { --ground: var(--page); box-shadow: 0 0 0 1px var(--line); }
+.fl-box { position: relative; margin: 0 auto; font-size: 15px; line-height: 1.4; letter-spacing: -0.012em; }
+.fl-box > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.fl-box :is(ol, ul) { margin: 0; padding: 0; max-width: none; list-style: none; }
+.fl-box li { margin: 0; padding: 0; }
+.fl-open { position: absolute; z-index: 3; right: 10px; top: 10px; }
+.flow .fl-box > svg { z-index: 2; }
+/* a step is a white card with its icon in a tile; a question carries a black diamond, the ends are round */
+.fl-box > ol > li { --card: light-dark(#FFFFFF, #1B1C1F); --tile: var(--nested); --on: var(--ink-2); position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 12px; width: max-content; min-width: 76px; max-width: var(--mw, 220px); padding: 12px 18px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent), 0 1px 2px rgb(20 22 27 / 0.06), 0 10px 24px -6px rgb(20 22 27 / 0.1); font-weight: 500; transition: opacity .2s, box-shadow .2s; }
+.fl-box > ol > li:has(> .fl-i) { padding: 10px 18px 10px 10px; }
+.fl-t { text-wrap: balance; overflow-wrap: break-word; }
+.fl-t > small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.4; font-weight: 400; }
+.fl-i { position: relative; isolation: isolate; flex: none; display: grid; place-items: center; width: 34px; height: 34px; color: var(--on); }
+.fl-i::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 10px; background: var(--tile); }
+.fl-i .ic { width: 18px; height: 18px; }
+.fl-box > ol > li[data-tone="good"] { --tone: var(--done); --tile: var(--done-tint); --on: var(--done); }
+.fl-box > ol > li[data-tone="risk"] { --tone: var(--risk); --tile: var(--risk-tint); --on: var(--risk); }
+.fl-box > ol > li[data-kind="data"] { --tile: var(--accent-tint); --on: var(--accent-text); }
+.fl-box > ol > li[data-tone="focus"] { --tone: var(--accent); --tile: var(--accent); --on: #fff; box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 13%, transparent), 0 12px 28px -6px color-mix(in srgb, var(--accent) 28%, transparent); }
+.fl-box > ol > li[data-kind="ask"] { --tile: var(--ink); --on: var(--page); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 78%, var(--page)), 0 10px 24px -6px rgb(20 22 27 / 0.14); }
+.fl-box > ol > li[data-kind="ask"] .fl-i::before { inset: 4px; border-radius: 7px; rotate: 45deg; }
+.fl-box > ol > li[data-kind="ask"] .fl-i .ic { width: 20px; height: 20px; stroke-width: 2; }
+.fl-box > ol > li:is([data-kind="start"], [data-kind="end"]) { padding-right: 24px; border-radius: 28px; }
+.fl-box > ol > li:is([data-kind="start"], [data-kind="end"]) .fl-i::before { border-radius: 50%; }
+.fl-box > ol > li[data-kind="start"] { --tile: color-mix(in srgb, var(--action-on) 18%, transparent); --on: var(--action-on); background: var(--action); color: var(--action-on); }
+.fl-box > ol > li[data-kind="start"] small { color: inherit; opacity: .75; }
+.fl-box > ol > li[data-kind="end"] { --tile: var(--tone, var(--ink)); --on: var(--page); }
+.fl-box > ol > li[data-kind="end"]:is([data-tone="good"], [data-tone="risk"]) { background: color-mix(in srgb, var(--tone) 9%, var(--page)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 30%, var(--page)), 0 10px 24px -6px color-mix(in srgb, var(--tone) 20%, transparent); }
+/* the icon on top: a flow from left to right, and a phone */
+.fl-box.stack > ol > li { flex-direction: column; gap: 9px; text-align: center; }
+.fl-box.stack > ol > li:has(> .fl-i) { padding: 14px 16px; border-radius: 18px; }
+.fl-box.tight { font-size: 14px; }
+.fl-box.tight > ol > li, .fl-box.tight > ol > li:has(> .fl-i) { gap: 6px; padding: 10px; border-radius: 14px; }
+.fl-box.tight .fl-i { width: 28px; height: 28px; }
+.fl-box.tight > ol > li .fl-i .ic { width: 16px; height: 16px; }
+.fl-l { position: absolute; z-index: 3; padding: 2px 10px; border-radius: 99px; background: var(--page); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, var(--page)), 0 2px 6px rgb(20 22 27 / 0.06); color: var(--ink-2); font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; transform: translate(-50%, -50%); transition: opacity .2s; }
+.fl-l[data-tone="good"] { background: var(--done-tint); color: var(--done); box-shadow: 0 0 0 1px color-mix(in srgb, var(--done) 26%, var(--page)); }
+.fl-l[data-tone="risk"] { background: var(--risk-tint); color: var(--risk); box-shadow: 0 0 0 1px color-mix(in srgb, var(--risk) 26%, var(--page)); }
+.fl-e, .fl-a, .fl-p { fill: none; stroke: color-mix(in srgb, var(--ink) 42%, var(--canvas)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s, stroke .2s; }
+.fl-e.back { stroke-dasharray: 1 6; stroke-width: 2; }
+.fl-a { stroke-width: 1.75; }
+.fl-p { fill: var(--page); }
+.fl-box.hot :is(li, .mn, .fl-l, .fl-e, .fl-a, .fl-p, .mn-e):not(.on) { opacity: .22; }
+.fl-box.hot :is(.fl-e, .fl-a, .fl-p).on { stroke: var(--accent); }
+.fl-box.hot .fl-e.on { stroke-width: 2; stroke-dasharray: 6 6; animation: fl-run .7s linear infinite; }
+@keyframes fl-run { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .fl-box.hot .fl-e.on { animation: none; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fl-full { width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: none; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-pop); }
+.fl-full::backdrop { background: rgb(17 19 24 / 0.5); }
+.fl-full .fl-stage { display: grid; align-content: safe center; height: 100%; border-radius: 0; }
+
+/* mind map: the root is black, every main branch has its own colour, the leaves are plain text on their line */
+.mn { position: absolute; z-index: 1; width: max-content; max-width: var(--mw, 180px); text-wrap: balance; overflow-wrap: break-word; transition: opacity .2s; }
+.mn small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.mn.d0 { max-width: 170px; padding: 14px 20px; border-radius: 26px; background: var(--action); color: var(--action-on); font-size: 17px; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; text-align: center; }
+.mn.d0 small { color: inherit; opacity: .75; }
+.mn.d1 { max-width: 180px; padding: 8px 15px; border-radius: 12px; background: color-mix(in srgb, var(--c) 15%, var(--page)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 42%, var(--page)); font-weight: 600; }
+.mn.d2, .mn.d3 { padding: 3px 0; background: var(--canvas); box-shadow: 0 0 0 4px var(--canvas); color: var(--ink-2); }
+.doc:has(> .compare) :is(.mn.d2, .mn.d3) { background: var(--page); box-shadow: 0 0 0 4px var(--page); }
+.mn-e { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; transition: opacity .2s; }
+.mind [data-way="down"] .mn-e.d1 { stroke: var(--line-2); }
+.mn-e.d2, .mn-e.d3 { stroke-width: 1.5; stroke: color-mix(in srgb, var(--c) 65%, var(--page)); }
+
+/* wide layer: only for visual pages in columns. A card is a column under a hairline, not a box. Plain reports stay at the normal column. */
+.doc.wide { max-width: 1248px; }
+.narrow { max-width: var(--measure); }
+.grid { display: grid; gap: var(--s6); margin: var(--s6) 0; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.card { border-radius: var(--radius); background: var(--surface); padding: var(--s4) var(--s5); }
-.card.soft { background: none; box-shadow: inset 0 0 0 1px var(--line); }
-.card.hot { background: var(--accent-tint); }
-.doc > .grid > .card:not(.soft):not(.hot) { background: var(--page); box-shadow: var(--shadow); }
-.card h3 { margin: var(--s2) 0 var(--s1); font-size: 15px; }
-.card p { margin: 0 0 var(--s2); font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.card { min-width: 0; border-top: 1px solid var(--line-2); padding-top: 20px; }
+.card.soft { border-top-color: var(--line); }
+.card.hot { border-top-color: var(--accent); box-shadow: inset 0 1px 0 var(--accent); }
+.card h3 { margin: var(--s3) 0 var(--s2); }
+.card p { margin: 0 0 var(--s3); font-size: 16px; line-height: 1.6; color: var(--ink-2); }
 .card > :first-child { margin-top: 0; }
 .card > :last-child { margin-bottom: 0; }
-.tag, .card .tag { display: inline-block; margin: 0; border-radius: 4px; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0 6px; font-size: 12px; line-height: 1.6; font-weight: 500; color: var(--ink-2); }
-.tag.hot { background: var(--page); color: var(--accent-text); }
+.tag, .card .tag { display: inline-block; margin: 0; border-radius: 99px; background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 0 10px; font-size: 13px; line-height: 1.8; font-weight: 500; color: var(--ink-2); }
+.tag.hot { background: var(--accent-tint); color: var(--accent-text); }
 @media (max-width: 1000px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
 
 /* primary button: one at most, not used in the document skeleton */
-.btn { display: inline-flex; align-items: center; gap: var(--s2); border: 0; border-radius: var(--radius); background: var(--accent-text); color: var(--accent-on); font: 500 14px/1.2 var(--font); padding: 6px var(--s3); min-height: 32px; cursor: pointer; transition: opacity var(--motion) ease; }
+.btn { display: inline-flex; align-items: center; gap: var(--s2); border: 0; border-radius: var(--radius); background: var(--action); color: var(--action-on); font: 500 14px/1.2 var(--font); padding: 6px 14px; min-height: 36px; cursor: pointer; transition: opacity var(--motion) ease; }
 .btn:hover { opacity: 0.9; }
+
+/* buttons (script-made controls and .links), switch, side chips, level */
+.btn-s { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; transition: background-color .14s; }
+.btn-s:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.btn-s.bare { background: none; }
+.btn-s.bare:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.btn-s.ico { width: 32px; padding: 0; }
+.btn-s .ic { width: 15px; height: 15px; }
+.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 10px; background: var(--nested); --n: 2; --i: 0; }
+.seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 8px; background: var(--page); box-shadow: 0 1px 2px rgb(20 22 27 / 0.1), 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); transform: translateX(calc(100% * var(--i))); transition: transform .2s var(--ease); }
+.seg button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; background: none; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.seg button:hover, .seg button[aria-pressed="true"] { color: var(--ink); }
+.seg .ic { width: 15px; height: 15px; }
+.side { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; letter-spacing: 0; line-height: 1; white-space: nowrap; }
+.side.a { background: var(--action); color: var(--action-on); }
+.side.b { background: var(--side-b); color: var(--side-b-ink); box-shadow: inset 0 0 0 1px var(--side-b-line); }
+.level { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.level::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--faint); }
+.level.l1::before { background: var(--risk); }
+.level.l2::before { background: var(--amber); }
+
+/* comparison table: two or more options, side by side in rows. Heads carry .side chips, td.best marks the better cell */
+table.vs :is(th, td):not(:first-child) { padding-left: var(--s4); padding-right: var(--s4); }
+table.vs td:first-child { color: var(--muted); }
+table.vs td.best { background: var(--accent-tint); font-weight: 500; }
+
+/* comparison: section.compare holds .shots (one or two figures) and ol.finds. Written as plain pictures and a list;
+   the script turns it into a stage with numbered pins. Without the script, and in print, the plain version shows. */
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
+.shots figure { margin: 0; }
+.shots img { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); }
+.finds { list-style: none; counter-reset: f; margin: 0; padding: 0; }
+.finds { max-width: none; }
+.finds > li { position: relative; counter-increment: f; margin: 0; padding: 11px 12px 11px 48px; border-radius: 12px; }
+.finds > li::before { content: counter(f); position: absolute; left: 12px; top: 11px; width: 24px; height: 24px; border-radius: 50%; background: light-dark(#17191F, #3C4047); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; letter-spacing: 0; text-align: center; }
+.finds h3 { margin: 0; font-size: 14.5px; line-height: 24px; font-weight: 500; }
+.finds p { margin: 0; }
+.finds .where { color: var(--muted); font-size: 13px; line-height: 20px; }
+.finds dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; margin: 0; padding-top: 10px; font-size: 14px; line-height: 21px; }
+.finds dl > div { min-width: 0; overflow-wrap: anywhere; }
+.finds dl > div:nth-child(n+3) { grid-column: 1 / -1; margin-top: 8px; }
+.finds dt { color: var(--muted); font-size: 13px; font-weight: 500; }
+.finds dd { margin: 2px 0 0; color: var(--ink-2); text-wrap: pretty; }
+.finds dl > div:nth-child(n+3) dd { color: var(--ink); }
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+
+@media screen {
+  .compare.live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 392px); grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
+  .compare.live > .shots { display: none; }
+  .cmp-h { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s1); padding: 16px 14px 12px 24px; }
+  .cmp-h > div { flex: 1; min-width: 0; }
+  .cmp-h h2 { margin: 0; }
+  .cmp-h p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 20px; }
+  .cmp-v { min-width: 0; padding: 0 16px 12px; }
+  .cmp-v .stage { height: clamp(400px, var(--fit, 62vh), max(400px, min(66vh, 680px))); }
+  .cmp-t { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 12px; }
+  .cmp-t .when { flex: 1; min-width: 140px; padding: 0 6px; color: var(--muted); font-size: 13px; }
+  .cmp-i { position: relative; border-left: 1px solid var(--line); }
+  .cmp-i > .finds { position: absolute; inset: 0; overflow: auto; padding: 0 8px 16px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  .compare.live .finds > li { padding-right: 12px; cursor: pointer; transition: background-color .12s; scroll-margin: 8px; }
+  .compare.live .finds > li:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .compare.live .finds > li.on { background: var(--surface); cursor: default; }
+  .compare.live .finds > li.on::before { background: var(--accent); }
+  .finds .row { display: flex; align-items: flex-start; gap: 12px; }
+  .finds .row h3 { flex: 1; min-width: 0; }
+  .finds .row .level { height: 24px; }
+  .finds h3 button { padding: 0; border: 0; background: none; text-align: left; font-weight: 500; }
+  .finds .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .26s var(--ease); }
+  .finds .more > div { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility .26s; }
+  .finds .on .more { grid-template-rows: 1fr; }
+  .finds .on .more > div { visibility: visible; }
+  .cmp-e { padding: 8px 14px; color: var(--muted); }
+
+  /* full view of one comparison */
+  .doc > .compare.full { position: fixed; z-index: 60; inset: 12px; margin: 0; box-shadow: var(--shadow-pop), 0 0 0 100vmax rgb(17 19 24 / 0.42); }
+  .compare.full .cmp-v { display: flex; flex-direction: column; min-height: 0; }
+  .compare.full .stage { flex: 1; height: auto; min-height: 0; }
+  body.has-full { overflow: hidden; }
+}
+@media print { .cmp-v, .bar, .map, .cmp-h .btn-s, .toast { display: none !important; } }
+
+/* the stage: both pictures move together; side by side or on top of each other */
+.stage { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius-bar); background: var(--nested); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); touch-action: pan-y; user-select: none; cursor: grab; --o: .5; }
+.stage.drag { cursor: grabbing; }
+.pane { position: absolute; inset: 0; overflow: hidden; }
+.cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .55s var(--ease); will-change: transform; --inv: 1; }
+.stage.drag .cam, .stage.still .cam { transition: none; }
+.cam img { display: block; max-width: none; -webkit-user-drag: none; }
+.stage[data-mode="two"] .pane.a { right: calc(50% + 1px); }
+.stage[data-mode="two"] .pane.b { left: calc(50% + 1px); }
+.stage[data-mode="two"]::after { content: ""; position: absolute; z-index: 3; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: var(--line-2); }
+.stage[data-mode="mix"] .pane.a { z-index: 2; opacity: var(--o); }
+.stage > .side { position: absolute; z-index: 5; top: 12px; height: 24px; pointer-events: none; }
+.stage > .side.a { left: 12px; }
+.stage > .side.b { right: 12px; }
+.stage[data-mode="two"] > .side.b { right: auto; left: calc(50% + 12px); }
+.mix { position: absolute; z-index: 6; left: 50%; bottom: 14px; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: var(--page); box-shadow: var(--shadow-pop); color: var(--muted); font-size: 12.5px; white-space: nowrap; transform: translateX(-50%); }
+.stage[data-mode="mix"] .mix { display: flex; }
+.mix input { width: 150px; accent-color: var(--action); }
+.pin { position: absolute; z-index: 2; width: 26px; height: 26px; margin: -13px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #17191F; color: #fff; font: 600 12px/22px var(--font); letter-spacing: 0; transform: scale(var(--inv)); box-shadow: 0 2px 6px rgb(20 22 27 / 0.28); transition: background-color .15s, opacity .2s; }
+.pin::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+.pin:hover { background: #3C4047; }
+.pin.on { background: #2563EB; }
+.cam.tiny .pin { width: 20px; height: 20px; margin: -10px; font-size: 11px; line-height: 16px; }
+.stage.focus .pin:not(.on) { opacity: 0; pointer-events: none; }
+.spot { position: absolute; z-index: 1; border-radius: calc(8px * var(--inv)); box-shadow: 0 0 0 calc(2px * var(--inv)) #2563EB, 0 0 0 9999px var(--veil); opacity: 0; transition: opacity .3s .12s; pointer-events: none; }
+.stage.focus .spot.has { opacity: 1; }
+.spot.miss { border: calc(2px * var(--inv)) dashed #2563EB; box-shadow: 0 0 0 9999px var(--veil); }
+.spot.all { box-shadow: none; }
+.spot b { position: absolute; left: 50%; top: 50%; padding: 5px 10px; border-radius: 8px; background: #17191F; color: #fff; font-size: 12.5px; font-weight: 500; line-height: 18px; white-space: nowrap; transform: translate(-50%, -50%) scale(var(--inv)); }
+.lost { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; color: var(--muted); text-align: center; }
+
+/* the map: every comparison as a thumbnail, grouped by data-group. The script makes it when there are two or more. */
+.map { margin-top: var(--s6); margin-bottom: var(--s5); }
+.map-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: 48px; margin-bottom: var(--s3); padding: 6px 6px 6px 18px; border-radius: var(--radius-bar); background: var(--page); box-shadow: var(--shadow); }
+.map-h p { flex: 1; min-width: 160px; margin: 0; font-weight: 600; letter-spacing: -0.02em; }
+.map-h p span { margin-left: 6px; color: var(--muted); font-weight: 400; font-size: 13.5px; letter-spacing: -0.011em; }
+.regs { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.reg { flex: var(--k, 1) 1 calc(var(--k, 1) * 190px + 48px); padding: 20px 24px 22px; border-radius: 28px; background: color-mix(in srgb, var(--page) 66%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
+.reg h3 { margin: 0 0 14px; }
+.nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 20px 22px; }
+.node { position: relative; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+.node .thumb { position: relative; display: block; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 12px; background: var(--nested); box-shadow: 0 0 0 1px var(--line-2), 0 6px 18px rgb(20 22 27 / 0.06); transition: box-shadow .18s, transform .22s var(--ease); }
+.node:hover .thumb { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--faint), 0 16px 34px rgb(20 22 27 / 0.16); }
+.node img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: opacity .3s; }
+.node img.b, .map[data-side="b"] .node img.a:not(:only-child) { opacity: 0; }
+.map[data-side="b"] .node img.b { opacity: 1; }
+.node b { display: block; margin-top: 9px; overflow: hidden; font-size: 13.5px; font-weight: 500; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.node small { display: block; color: var(--muted); font-size: 12.5px; line-height: 18px; }
+.node em { position: absolute; z-index: 1; right: -8px; top: -10px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--action); color: var(--action-on); box-shadow: 0 0 0 2px var(--page); font-size: 12.5px; font-style: normal; font-weight: 600; line-height: 24px; letter-spacing: 0; text-align: center; }
+
+/* contents beside the text, and the bar: title once the h1 is gone, contents, theme. Made by the script. */
+.bar { position: fixed; z-index: 40; left: 16px; right: 16px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+.bar > div { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; height: 44px; padding: 6px; border-radius: var(--radius-bar); background: var(--page); box-shadow: var(--shadow); pointer-events: auto; }
+.bar .t { padding: 0 14px; font-size: 14px; font-weight: 600; letter-spacing: -0.02em; text-decoration: none; transition: opacity .2s, transform .2s var(--ease), visibility .2s; }
+.bar .t a { overflow: hidden; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.bar .t.off { opacity: 0; visibility: hidden; transform: translateY(-6px); }
+.bar > div:last-child { flex: none; }
+.toc { position: absolute; right: 0; top: 52px; display: grid; width: max-content; min-width: 220px; max-width: min(340px, 100vw - 32px); max-height: 70vh; overflow: auto; margin: 0; padding: 6px; border-radius: var(--radius-bar); background: var(--page); box-shadow: var(--shadow-pop); animation: pop-in .16s var(--ease); }
+.toc[hidden] { display: none; }
+.toc a { display: flex; gap: 16px; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; line-height: 20px; text-decoration: none; }
+.toc a span { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.toc a:hover, .toc a:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rail { display: none; }
+/* the contents beside the text: quiet numbers; pointing at them lets the words slide out to the right */
+.rail a { display: flex; align-items: center; height: 32px; color: var(--muted); font-size: 13.5px; letter-spacing: -0.01em; text-decoration: none; }
+.rail i { flex: none; width: 30px; line-height: 32px; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: 0; opacity: .62; transition: opacity .2s, color .2s; }
+.rail b { min-width: 0; overflow: hidden; line-height: 32px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; transition: opacity .22s ease, transform .34s var(--ease), color .2s; }
+.rail a[aria-current] { color: var(--ink); }
+.rail a[aria-current] i { opacity: 1; font-weight: 500; }
+@media (hover: hover) {
+  .rail, .rail > div, .rail a { pointer-events: none; }
+  .rail i { pointer-events: auto; }
+  .rail b { opacity: 0; transform: translateX(-10px); transition-delay: .1s; }
+  .rail:is(:hover, :has(:focus-visible)) :is(div, a) { pointer-events: auto; }
+  .rail:is(:hover, :has(:focus-visible)) b { opacity: 1; transform: none; transition-delay: calc(var(--k) * 12ms); }
+  .rail:is(:hover, :has(:focus-visible)) a:is(:hover, :focus-visible) { color: var(--ink); }
+  .rail:is(:hover, :has(:focus-visible)) a:is(:hover, :focus-visible) i { opacity: 1; }
+  .rail:is(:hover, :has(:focus-visible)) a:is(:hover, :focus-visible) b { transform: translateX(6px); transition-delay: 0s; }
+}
+/* without a comparison the bar is a plain strip on the page, not two floating boxes */
+body:not(:has(.doc > .compare)) .bar { left: 0; right: 0; top: 0; padding: 6px var(--s4); border-bottom: 1px solid transparent; transition: background-color .2s, border-color .2s; }
+body:not(:has(.doc > .compare)) .bar > div { background: none; box-shadow: none; }
+body:not(:has(.doc > .compare)) .bar:has(.t:not(.off)) { background: var(--page); border-bottom-color: var(--line); }
+@media screen and (min-width: 1220px) {
+  .doc.has-rail { --from: max(var(--rail) + 52px, 50vw - var(--measure-doc) / 2); max-width: calc(var(--from) + var(--measure-doc) + 24px); margin-left: 0; padding-left: var(--from); }
+  .rail { position: absolute; display: block; left: calc(var(--from) - var(--rail) - 24px); top: 118px; bottom: 120px; width: var(--rail); }
+  .rail > div { position: sticky; top: 88px; max-height: calc(100vh - 120px); overflow: auto; scrollbar-width: none; }
+  body:has(.has-rail) .toc-b { display: none; }
+}
+.toast { position: fixed; z-index: 90; left: 50%; bottom: 28px; padding: 10px 16px; border-radius: 12px; background: #17191F; color: #F9FAFC; box-shadow: var(--shadow-pop); font-size: 13.5px; transform: translateX(-50%); animation: pop-in .24s var(--ease); }
+@keyframes pop-in { from { opacity: 0; translate: 0 8px; } }
+
+@media (max-width: 900px) {
+  .compare.live { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .cmp-v .stage { height: clamp(240px, var(--fit, 300px), 56vh); }
+  .cmp-i { border-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  .cmp-i > .finds { position: static; }
+  .doc > .compare.full { grid-template-rows: auto auto minmax(0, 1fr); }
+  .compare.full .stage { flex: none; height: 42vh; }
+  .compare.full .cmp-i { overflow: auto; }
+}
+@media (max-width: 560px) {
+  .cmp-h { padding: 14px 8px 10px 16px; }
+  .cmp-v { padding: 0 10px 10px; }
+  .finds dl { grid-template-columns: 1fr; gap: 8px; }
+  .finds dl > div:nth-child(n+3) { margin-top: 0; }
+  .nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+  .reg { padding: 18px 16px 18px; flex-basis: 100%; }
+  .btn-s .tx, .seg .tx, .cmp-t .when { display: none; }
+  .cmp-t .seg { margin-right: auto; }
+  .btn-s:has(.tx) { width: 32px; padding: 0; }
+}
 
 /* guide helpers (used by guide.html only) */
 .sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); vertical-align: middle; margin-right: var(--s2); }
@@ -286,26 +578,47 @@ sup { line-height: 0; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
+@media (max-width: 720px) {
+  body { font-size: 16.5px; line-height: 1.65; }
+  .doc, .doc:has(> .compare) { padding: 84px 20px var(--s8); }
+  .doc > section { margin-top: 60px; }
+  .doc > .compare { margin-top: var(--s4); padding: var(--s4); }
+  .doc:has(> .compare) > section:not(.compare) { margin-top: 0; padding-top: 60px; }
+  .doc:has(> .compare) { padding-left: var(--s4); padding-right: var(--s4); }
+  h2 { font-size: 24px; margin-bottom: var(--s4); }
+  .lead { font-size: 19px; }
+  .doc > .keys { margin-top: var(--s6); padding: 28px 0; }
+  .keys { gap: 28px var(--s5); grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .key .value { font-size: 32px; }
+  .key::before { left: -12px; }
+  .fl-stage { padding: 56px 16px 32px; }
+  th, td { padding-right: 20px; }
+}
 @media (max-width: 480px) {
-  .doc { padding: var(--s5) var(--s3) var(--s6); }
-  .doc > section { padding: var(--s4); }
-  h1 { font-size: 26px; }
-  .lead { font-size: 17px; }
+  .bar { left: 8px; right: 8px; top: 8px; }
   .dialogue .q { max-width: 100%; }
 }
 
 @media print {
-  :root:root:root { --canvas: #fff; --page: #fff; --surface: #fff; --line: #999; --ink: #000; --ink-2: #000; --muted: #000; --faint: #666; --accent: #000; --accent-text: #000; --accent-on: #fff; --accent-tint: #fff; --ring: #fff; --amber: #000; --amber-tint: #fff; --done: #000; --done-tint: #fff; --risk: #000; --risk-tint: #fff; --shadow: none; --shadow-pop: none; }
+  :root:root:root { color-scheme: light; --canvas: #fff; --page: #fff; --surface: #fff; --nested: #fff; --action: #fff; --action-on: #000; --side-b: #fff; --side-b-ink: #000; --line: #999; --ink: #000; --ink-2: #000; --muted: #000; --faint: #666; --accent: #000; --accent-text: #000; --accent-tint: #fff; --ring: #fff; --amber: #000; --amber-tint: #fff; --done: #000; --done-tint: #fff; --risk: #000; --risk-tint: #fff; --shadow: none; --shadow-pop: none; }
   body { font-size: 11pt; background: #fff; color: #000; }
-  .doc, .doc.wide { max-width: none; padding: 0; }
-  .doc > section { padding: 0; margin: var(--s5) 0; border-radius: 0; }
-  .callout, .option, .card, .key, details.fold, .chip { border: 1px solid #999; }
+  .doc, .doc.wide, .doc:has(> .compare) { max-width: none; padding: 0; }
+  .doc > section, .doc:has(> .compare) > section:not(.compare) { padding: 0; margin: var(--s6) 0 0; border-radius: 0; box-shadow: none; clip-path: none; }
+  h1 { font-size: 26pt; } h2 { font-size: 17pt; break-after: avoid; } h3 { font-size: 13pt; break-after: avoid; } .lead { font-size: 14pt; }
+  .rail, .fl-open { display: none; }
+  .fl-stage { padding: 0; overflow: visible; background: none; break-inside: avoid; }
+  .fl-box li, .fl-i, .fl-i::before, .mn { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .fl-box > ol > li[data-kind="start"], .mn.d0 { box-shadow: 0 0 0 2px #000; }
+  .callout:is(.risk, .decision), .chip { border: 1px solid #999; }
   pre { border: 1px solid #999; white-space: pre-wrap; }
   .dialogue .q, .pill, .status, code { background: none; }
   .pill, .status { border: 1px solid #000; }
   a { color: #000; }
   a[href]:not([href^="#"])::after { content: " (" attr(href) ")"; font-size: 0.85em; }
-  .callout, .option, .key, .card, .chart, tr, figure, .dialogue > * { break-inside: avoid; }
+  .callout, .option, .key, .card, .chart, tr, figure, .finds > li, .dialogue > * { break-inside: avoid; }
+  .side { border: 1px solid #000; }
+  .finds > li::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .level::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .steps li::before, .steps li::after, .dialogue .a::before, .option::before, .ch-plot, .ch-legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   details.fold > .fold-body { display: block; }
   details.fold::details-content { content-visibility: visible; }
@@ -315,7 +628,7 @@ sup { line-height: 0; }
 </style>
 </head>
 <body>
-<!-- Keep the <style> block, the lightbox dialog and the template script (zoom + charts) as they are. No second style block, no inline style attributes. Delete content you do not use. Components: DESIGN-GUIDE.md and guide.html. -->
+<!-- The one source of the style and the script. Do not copy this file: write the content only and run report.cjs build (DESIGN-GUIDE.md). -->
 <main class="doc">
 
 <header class="doc-head">
@@ -327,7 +640,18 @@ sup { line-height: 0; }
 <!-- Answer first: the one thing the owner must know, in two or three sentences. -->
 <p class="lead">[[Answer first: the result, the decision needed, or the main finding.]]</p>
 
-<!-- Each h2 part goes in its own <section>: it shows as a white panel on the grey canvas. -->
+<!-- The picture of the whole thing: a flowchart (figure.flow) for anything that runs in steps, a mind map (figure.mind) for what belongs together. Every report has at least one. -->
+<section>
+  <h2>[[Flow]]</h2>
+  <figure class="flow"><ol>
+    <li data-id="a" data-kind="start">[[Where it starts]]</li>
+    <li data-id="b" data-kind="ask" data-to="c:[[Yes]]; d:[[No]]">[[The question?]]</li>
+    <li data-id="c" data-kind="end" data-tone="good">[[What happens then]]</li>
+    <li data-id="d" data-to="b">[[What is done first]]</li>
+  </ol><figcaption>[[One line: what to see.]]</figcaption></figure>
+</section>
+
+<!-- Each h2 part goes in its own <section>: the style sets it apart with space. -->
 <section>
   <h2>[[Section heading]]</h2>
   <p>[[Short paragraph. Plain words. One idea.]]</p>
@@ -364,6 +688,26 @@ sup { line-height: 0; }
   </figure>
 </section>
 
+<!-- Comparison: two pictures (or one) with numbered findings. Boxes are x,y,width,height in picture pixels. a = the reference, b = the other one. -->
+<section class="compare" data-a="[[Name of side A]]" data-b="[[Name of side B]]" data-group="[[Map region]]">
+  <h2>[[Page or part]]</h2>
+  <div class="shots">
+    <figure><img src="[[a.png]]" alt="[[What A shows]]"><figcaption>[[Side A, date]]</figcaption></figure>
+    <figure><img src="[[b.png]]" alt="[[What B shows]]"><figcaption>[[Side B, date]]</figcaption></figure>
+  </div>
+  <ol class="finds">
+    <li data-level="[[high]]" data-box-a="[[0,0,100,40]]" data-box-b="[[0,0,100,40]]">
+      <h3>[[What differs]]</h3>
+      <p class="where">[[Where on the page]]</p>
+      <dl>
+        <div><dt>[[Side A]]</dt><dd>[[How it is there]]</dd></div>
+        <div><dt>[[Side B]]</dt><dd>[[How it is there]]</dd></div>
+        <div><dt>[[To do]]</dt><dd>[[What has to change]]</dd></div>
+      </dl>
+    </li>
+  </ol>
+</section>
+
 <section>
   <h2>Sources</h2>
   <ol class="sources">
@@ -374,14 +718,13 @@ sup { line-height: 0; }
 
 </main>
 
-<!-- Figure zoom: keep this dialog and script exactly as they are. -->
 <dialog class="lightbox" aria-label="Enlarged image">
   <button type="button" class="lb-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <div class="lb-media"></div>
   <p class="lb-cap small"></p>
 </dialog>
 <script>
-/* Luma template script: figure zoom + charts. Same in every document. Do not change. No external requests. */
+/* Luma template script: figure zoom, charts, comparisons with their map, floating bar. Same in every document. No external requests. */
 (() => {
   /* figure zoom */
   const lb = document.querySelector('dialog.lightbox');
@@ -448,7 +791,7 @@ sup { line-height: 0; }
 
   const draw = {
     column(fig, svg, d, W, on, unit) {
-      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, H = ph + top + 24;
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 240, L = 40, H = ph + top + 24;
       const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
       yAxis(svg, sc, L, W, top, ph, unit);
       const band = (W - L) / d.cats.length, bw = Math.max(2, Math.min(24, (band * 0.72 - 2 * (vis.length - 1)) / vis.length));
@@ -465,7 +808,7 @@ sup { line-height: 0; }
       return H;
     },
     line(fig, svg, d, W, on, unit, area) {
-      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 180, L = 40, R = 8, H = ph + top + 24, n = d.cats.length;
+      const vis = d.series.filter((s) => on[s.i]), top = 8, ph = 240, L = 40, R = 8, H = ph + top + 24, n = d.cats.length;
       const sc = scale(vis.flatMap((s) => s.vals.filter((v) => v != null)));
       yAxis(svg, sc, L, W, top, ph, unit);
       const xAt = (j) => L + 8 + ((W - L - 16 - R) * j) / Math.max(n - 1, 1), yAt = (v) => top + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph;
@@ -490,12 +833,12 @@ sup { line-height: 0; }
       return H;
     },
     bar(fig, svg, d, W, on, unit) {
-      const s = d.series[0], LW = Math.min(W * 0.35, 180), row = 30, max = Math.max(0, ...s.vals.filter((v) => v != null)) || 1, bw = W - LW - 56;
+      const s = d.series[0], LW = Math.min(W * 0.38, 240), row = 40, max = Math.max(0, ...s.vals.filter((v) => v != null)) || 1, bw = W - LW - 76;
       d.cats.forEach((c, j) => {
         const y = j * row, v = s.vals[j], w = v == null ? 0 : (Math.max(v, 0) / max) * bw;
-        fit(txt(svg, 0, y + 19, c, 'lbl'), LW - 12);
-        if (w > 0) el('path', { class: 'bar s' + s.slot, d: roundRight(LW, y + 7, w, 16, 4) }, svg);
-        txt(svg, LW + w + 6, y + 19, fmt(v, unit), 'val');
+        fit(txt(svg, 0, y + 25, c, 'lbl'), LW - 16);
+        if (w > 0) el('path', { class: 'bar s' + s.slot, d: roundRight(LW, y + 10, w, 20, 4) }, svg);
+        txt(svg, LW + w + 10, y + 25, fmt(v, unit), 'val');
         hover(fig, svg, el('rect', { x: 0, y, width: W, height: row, class: 'hit' }, svg), LW + w, y + 4, c, [[s.slot, fmt(v, unit), s.name]]);
       });
       return d.cats.length * row + 4;
@@ -588,6 +931,395 @@ sup { line-height: 0; }
     };
     paint(); new ResizeObserver(paint).observe(svg);
   });
+
+  /* ---- comparisons, map, floating bar ---- */
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const ID = /^id(-|$)/i.test(lang || '');
+  const W = ID
+    ? { two: 'Berdampingan', mix: 'Tumpuk', full: 'Layar penuh', small: 'Kecilkan', copy: 'Salin untuk AI', copyAll: 'Salin semua untuk AI', done: 'Tersalin untuk AI', toc: 'Isi', dark: 'Mode gelap', light: 'Mode terang', gone: 'Tidak ada di ', lost: 'Gambarnya tidak ketemu', blend: 'Campuran', diff: ' beda', find: ' temuan', pages: ' bagian', map: 'Peta', out: 'Perkecil', inn: 'Perbesar', whole: 'Lihat utuh', sides: 'Sisi', box: 'Kotak di gambar', none: 'Tidak ada yang dicatat.' }
+    : { two: 'Side by side', mix: 'Overlay', full: 'Full view', small: 'Exit full view', copy: 'Copy for AI', copyAll: 'Copy all for AI', done: 'Copied for AI', toc: 'Contents', dark: 'Dark mode', light: 'Light mode', gone: 'Not in ', lost: 'Image not found', blend: 'Blend', diff: ' differences', find: ' findings', pages: ' parts', map: 'Map', out: 'Zoom out', inn: 'Zoom in', whole: 'Whole picture', sides: 'Sides', box: 'Box in the picture', none: 'Nothing recorded.' };
+  const LEVEL = [/^(besar|tinggi|big|high)/i, /^(sedang|medium)/i];
+  const word = (v) => (ID && { high: 'besar', big: 'besar', medium: 'sedang', low: 'kecil', small: 'kecil' }[v.toLowerCase()]) || v; /* levels read in the language of the page */
+  const IC = {
+    two: '<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>', mix: '<rect x="3.5" y="3.5" width="12" height="12" rx="2"/><rect x="8.5" y="8.5" width="12" height="12" rx="2"/>',
+    full: '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>', small: '<path d="M9 4v4a1 1 0 0 1-1 1H4M20 9h-4a1 1 0 0 1-1-1V4M15 20v-4a1 1 0 0 1 1-1h4M4 15h4a1 1 0 0 1 1 1v4"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', list: '<path d="M4 7h16M4 12h16M4 17h10"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', whole: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  };
+  const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const btn = (ic, label, cls, fn, words) => { const b = make('button', 'btn-s ' + (cls || '')); b.type = 'button'; b.innerHTML = icon(ic); if (words) b.append(make('span', 'tx', label)); b.title = label; b.setAttribute('aria-label', label); b.addEventListener('click', fn); return b; };
+  const seg = (label, opts, fn) => {
+    const s = make('div', 'seg'); s.setAttribute('role', 'group'); s.setAttribute('aria-label', label); s.style.setProperty('--n', opts.length);
+    s.set = (v) => { s.style.setProperty('--i', opts.findIndex((o) => o[0] === v)); [...s.children].forEach((b, i) => b.setAttribute('aria-pressed', opts[i][0] === v)); };
+    for (const [v, name, ic] of opts) { const b = make('button'); b.type = 'button'; if (ic) b.innerHTML = icon(ic); b.append(make('span', ic ? 'tx' : '', name)); b.title = name; b.addEventListener('click', () => { s.set(v); fn(v); }); s.append(b); }
+    s.set(opts[0][0]); return s;
+  };
+  const toast = (t) => { $$('.toast').forEach((x) => x.remove()); const n = make('div', 'toast', t); n.setAttribute('role', 'status'); document.body.append(n); setTimeout(() => n.remove(), 2600); };
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); } catch { const a = make('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } toast(W.done); };
+  const box = (li, k) => { const v = (li.dataset['box' + k.toUpperCase()] || '').split(',').map(Number); return v.length === 4 && v.every(Number.isFinite) ? v : null; };
+
+  /* one comparison. Side a is the reference, side b the one that is held against it; a single picture is side b alone. */
+  class Compare {
+    constructor(sec) {
+      this.sec = sec; this.h = $('h2', sec); this.name = this.h ? this.h.textContent.trim() : '';
+      const figs = $$('.shots > figure', sec), keys = figs.length > 1 ? ['a', 'b'] : ['b'];
+      this.one = keys.length === 1;
+      this.names = { a: sec.dataset.a || 'A', b: sec.dataset.b || (this.one ? '' : 'B') };
+      this.pics = {}; keys.forEach((k, i) => { const im = figs[i] && $('img', figs[i]); if (im) this.pics[k] = { src: im.getAttribute('src'), url: im.src, alt: im.alt, el: im, cap: ($('figcaption', figs[i]) || {}).textContent || '', w: 0, h: 0 }; });
+      this.finds = $$('.finds > li', sec).map((li, i) => ({ li, n: i + 1, a: box(li, 'a'), b: box(li, 'b'), miss: li.dataset.missing || '', title: $('h3', li)?.textContent.trim() || '', level: word(li.dataset.level || '') }));
+      this.cam = { a: { s: 1, x: 0, y: 0 }, b: { s: 1, x: 0, y: 0 } }; this.cur = null; this.mode = 'two';
+      this.build();
+      Promise.all(Object.values(this.pics).map((p) => p.el.decode().catch(() => {}).then(() => { p.w = p.el.naturalWidth; p.h = p.el.naturalHeight; }))).then(() => this.load());
+    }
+    get count() { return this.finds.length + (this.one ? W.find : W.diff).replace(/s$/, this.finds.length === 1 ? '' : 's'); }
+    get tally() { const t = {}; this.finds.forEach((f) => { if (f.level) t[f.level] = (t[f.level] || 0) + 1; }); const rank = (k) => { const i = LEVEL.findIndex((r) => r.test(k)); return i < 0 ? 9 : i; }; return Object.entries(t).sort((x, y) => rank(x[0]) - rank(y[0])).map(([k, n]) => n + ' ' + k.toLowerCase()).join(', '); }
+    build() {
+      const { sec, one } = this, extra = [...sec.children].filter((c) => c.tagName === 'P' && !c.classList.contains('links')), links = $('.links', sec), list = $('.finds', sec);
+      const head = make('div', 'cmp-h'), tx = make('div'); if (this.h) tx.append(this.h);
+      tx.append(make('p', '', this.finds.length ? this.count + (this.tally ? ': ' + this.tally : '') : W.none), ...extra);
+      this.big = btn('full', W.full, 'bare ico', () => this.full(!sec.classList.contains('full')));
+      head.append(tx); if (this.finds.length) head.append(btn('copy', W.copy, 'bare', () => copy(this.text()), true)); head.append(this.big);
+
+      const view = make('div', 'cmp-v'), st = this.stage = make('div', 'stage'); st.dataset.mode = one ? 'one' : 'two';
+      this.pane = {}; this.el = {};
+      for (const k of one ? ['b'] : ['b', 'a']) { const p = this.pane[k] = make('div', 'pane ' + k), c = this.el[k] = make('div', 'cam'); p.append(c); st.append(p); }
+      for (const k of one ? ['b'] : ['a', 'b']) if (this.names[k]) st.append(make('span', 'side ' + k, this.names[k]));
+      const bar = make('div', 'cmp-t');
+      if (!one) {
+        const mix = make('label', 'mix'), r = make('input'); r.type = 'range'; r.min = 0; r.max = 100; r.value = 50; r.setAttribute('aria-label', W.blend);
+        r.addEventListener('input', () => st.style.setProperty('--o', r.value / 100)); mix.append(this.names.b, r, this.names.a); st.append(mix);
+        this.seg = seg(W.sides, [['two', W.two, 'two'], ['mix', W.mix, 'mix']], (m) => this.setMode(m)); bar.append(this.seg);
+      }
+      bar.append(make('span', 'when', Object.values(this.pics).map((p) => p.cap.trim()).filter(Boolean).join(' · ')));
+      bar.append(btn('minus', W.out, 'bare ico', () => this.zoom(1 / 1.25)), btn('plus', W.inn, 'bare ico', () => this.zoom(1.25)), btn('whole', W.whole, 'bare ico', () => this.pick(null)));
+      if (links) { $$('a', links).forEach((a) => { a.className = 'btn-s'; a.target = '_blank'; a.rel = 'noopener'; }); bar.append(links); }
+      view.append(st, bar);
+
+      const side = make('div', 'cmp-i'); if (list && this.finds.length) side.append(list); else side.append(make('p', 'cmp-e', W.none));
+      for (const f of this.finds) {
+        const row = make('div', 'row'), h3 = $('h3', f.li) || make('h3'), b = make('button'), more = make('div', 'more'), inner = make('div'); b.type = 'button'; b.setAttribute('aria-expanded', 'false');
+        b.append(...h3.childNodes); h3.append(b); row.append(h3);
+        if (f.level) row.append(make('span', 'level ' + (LEVEL[0].test(f.level) ? 'l1' : LEVEL[1].test(f.level) ? 'l2' : ''), f.level[0].toUpperCase() + f.level.slice(1)));
+        const where = $('.where', f.li); inner.append(...[...f.li.children].filter((c) => c !== where && c !== h3)); more.append(inner); f.li.replaceChildren(row, ...(where ? [where] : []), more); f.btn = b;
+        f.li.addEventListener('click', (e) => { if (e.target.closest('a')) return; const on = this.cur === f; if (on && !e.target.closest('.row')) return; this.pick(on ? null : f); });
+      }
+      sec.prepend(head); sec.append(view, side); sec.classList.add('live');
+
+      let from = null; const end = () => { from = null; st.classList.remove('drag'); };
+      st.addEventListener('pointerdown', (e) => { if (e.target.closest('button, label') || e.button || e.pointerType === 'touch') return; from = [e.clientX, e.clientY]; st.setPointerCapture(e.pointerId); st.classList.add('drag'); });
+      st.addEventListener('pointermove', (e) => { if (!from) return; this.pan(e.clientX - from[0], e.clientY - from[1]); from = [e.clientX, e.clientY]; });
+      st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+      st.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(e.deltaY < 0 ? 1.12 : 0.89, e); }, { passive: false });
+      sec.addEventListener('keydown', (e) => {
+        if (e.target.matches('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+        const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (d && this.finds.length) { e.preventDefault(); const i = this.cur ? this.cur.n - 1 + d : d > 0 ? 0 : this.finds.length - 1; const f = this.finds[Math.max(0, Math.min(this.finds.length - 1, i))]; this.pick(f); f.btn.focus({ preventScroll: true }); }
+        else if (!one && (e.key === '1' || e.key === '2')) { const m = e.key === '1' ? 'two' : 'mix'; this.seg.set(m); this.setMode(m); }
+        else if (e.key === 'Escape') { if (this.cur) this.pick(null); else this.full(false); }
+      });
+      new ResizeObserver(() => { if (!sec.classList.contains('full')) this.fit(); this.still(() => this.aim()); }).observe(st);
+    }
+    still(fn) { this.stage.classList.add('still'); fn(); requestAnimationFrame(() => requestAnimationFrame(() => this.stage.classList.remove('still'))); }
+    load() {
+      for (const k in this.pics) {
+        const p = this.pics[k], c = this.el[k];
+        if (!p.w) { this.pane[k].append(make('div', 'lost', W.lost)); delete this.pics[k]; continue; }
+        const im = make('img'); im.src = p.src; im.alt = p.alt; im.width = p.w; im.height = p.h; im.draggable = false; c.append(im);
+        for (const f of this.finds) { if (!f[k]) continue; const b = make('button', 'pin', f.n); b.type = 'button'; b.title = f.title; b.dataset.n = f.n; b.addEventListener('click', () => this.pick(this.cur === f ? null : f)); c.append(b); }
+        c.append(make('div', 'spot'));
+      }
+      this.ready = true; this.fit(); this.still(() => this.aim());
+    }
+    /* as tall as the pictures need when seen whole, within the limits in the style */
+    fit() { const w = this.stage.clientWidth / (this.one ? 1 : 2), h = Math.max(0, ...Object.values(this.pics).map((p) => p.h * Math.min(1, w / p.w))); if (h) this.stage.style.setProperty('--fit', Math.round(h + 84) + 'px'); }
+    setMode(m) { this.mode = m; this.stage.dataset.mode = m; this.still(() => this.aim()); }
+    size() { return { w: !this.one && this.mode === 'two' ? this.stage.clientWidth / 2 - 1 : this.stage.clientWidth, h: this.stage.clientHeight }; }
+    pick(f) {
+      this.cur = f;
+      for (const x of this.finds) { x.li.classList.toggle('on', x === f); x.btn.setAttribute('aria-expanded', x === f); }
+      if (f) { const box = f.li.parentNode, top = f.li.offsetTop - 8; if (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).position === 'absolute') box.scrollTo({ top: Math.max(0, top - 40), behavior: 'smooth' }); }
+      this.aim();
+    }
+    full(on) { this.sec.classList.toggle('full', on); document.body.classList.toggle('has-full', on); this.big.innerHTML = icon(on ? 'small' : 'full'); this.big.title = on ? W.small : W.full; this.big.setAttribute('aria-label', this.big.title); this.still(() => this.aim()); }
+    /* where the camera stands: the whole picture, or close to one finding. Both sides keep a similar scale. */
+    aim() {
+      const P = this.size(), f = this.cur, TOP = 48, S = {}; if (!this.ready || !P.w) return;
+      this.stage.classList.toggle('focus', !!f);
+      if (f) {
+        for (const k in this.pics) { const p = this.pics[k], r = f[k]; if (!r) continue; const tall = P.h / (r[3] * 1.1 + 100); let s = Math.min(1.4, P.w / (r[2] * 1.1 + 90), tall); if (r[3] < 200) s = Math.max(s, Math.min(0.74, tall)); S[k] = Math.max(s, Math.min(P.w / p.w, P.h / p.h)); }
+        const lo = Math.min(...Object.values(S)); for (const k in S) S[k] = Math.min(S[k], lo * 1.7);
+      }
+      for (const k in this.pics) {
+        const p = this.pics[k], c = this.cam[k], r = f && f[k], sp = $('.spot', this.el[k]);
+        sp.className = 'spot';
+        if (r) {
+          const miss = f.miss === k, all = r[2] >= p.w * 0.98 && r[3] >= p.h * 0.9;
+          sp.className = 'spot has' + (miss ? ' miss' : '') + (all && !miss ? ' all' : ''); sp.replaceChildren(...(miss ? [make('b', '', W.gone + (this.names[k] || ''))] : []));
+          Object.assign(sp.style, { left: r[0] - 5 + 'px', top: r[1] - 5 + 'px', width: r[2] + 10 + 'px', height: r[3] + 10 + 'px' });
+          c.s = S[k]; c.x = r[2] * c.s > P.w - 48 ? 34 - r[0] * c.s : P.w / 2 - (r[0] + r[2] / 2) * c.s; c.y = r[3] * c.s > P.h - TOP - 40 ? TOP + 22 - r[1] * c.s : TOP / 2 + P.h / 2 - (r[1] + r[3] / 2) * c.s;
+        } else { c.s = Math.min(P.w / p.w, Math.max((P.h - TOP) / p.h, P.w / p.w * 0.6)); c.x = 0; c.y = TOP; }
+        $$('.pin', this.el[k]).forEach((b) => b.classList.toggle('on', !!f && +b.dataset.n === f.n));
+      }
+      this.put();
+    }
+    put() {
+      const P = this.size(), TOP = 48, tallest = this.cur ? 0 : Math.max(0, ...Object.keys(this.pics).map((k) => this.pics[k].h * this.cam[k].s));
+      for (const k in this.pics) {
+        const p = this.pics[k], c = this.cam[k], w = p.w * c.s, h = p.h * c.s, m = this.cur ? 18 : 0;
+        c.x = w <= P.w + 1 ? (P.w - w) / 2 : Math.min(m, Math.max(P.w - w - m, c.x));
+        c.y = h + TOP <= P.h + 1 ? TOP + Math.max(0, (P.h - TOP - (tallest || h)) / 2) : Math.min(TOP, Math.max(P.h - h - m, c.y));
+        this.el[k].style.transform = `translate(${c.x}px,${c.y}px) scale(${c.s})`; this.el[k].style.setProperty('--inv', 1 / c.s); this.pins(k, w);
+      }
+    }
+    /* a number sits on the corner of its box; seen whole, numbers that would overlap move aside so all stay readable */
+    pins(k, w) {
+      const s = this.cam[k].s, tiny = !this.cur && s < 0.3, D = tiny ? 21 : 27, edge = D / 2 + 2, taken = []; this.el[k].classList.toggle('tiny', tiny);
+      const l = $$('.pin', this.el[k]).map((b) => { const r = this.finds[b.dataset.n - 1][k]; return { b, x: r[0] - 5, y: r[1] - 5 }; });
+      if (this.cur) { l.forEach((o) => { o.b.style.left = Math.max(20, o.x) + 'px'; o.b.style.top = Math.max(20, o.y) + 'px'; }); return; }
+      for (const o of l.sort((p, q) => p.y - q.y || p.x - q.x)) {
+        const y = Math.max(edge, o.y * s), x = Math.min(w - edge, Math.max(edge, o.x * s)), tries = [x]; for (let n = x - 4; n >= edge; n -= 4) tries.push(n); for (let n = x + 4; n <= w - edge; n += 4) tries.push(n);
+        const at = tries.find((n) => taken.every((t) => Math.hypot(t[0] - n, t[1] - y) >= D)) ?? x; taken.push([at, y]); o.b.style.left = at / s + 'px'; o.b.style.top = y / s + 'px';
+      }
+    }
+    pan(dx, dy) { for (const k in this.pics) { this.cam[k].x += dx; this.cam[k].y += dy; } this.put(); }
+    zoom(by, e) {
+      const P = this.size(), b = this.stage.getBoundingClientRect();
+      for (const k in this.pics) { const c = this.cam[k], p = this.pics[k]; let cx = P.w / 2, cy = P.h / 2; if (e) { cx = (e.clientX - b.left) % (P.w + 2); cy = e.clientY - b.top; } const n = Math.min(3, Math.max(Math.min(P.w / p.w, P.h / p.h) * 0.9, c.s * by)); c.x = cx - (cx - c.x) * n / c.s; c.y = cy - (cy - c.y) * n / c.s; c.s = n; }
+      this.put();
+    }
+    /* plain text another AI can work from: every finding with its details, and where it sits in the picture */
+    text() {
+      const src = (k) => this.pics[k] ? decodeURIComponent(this.pics[k].url).replace(/^file:\/\/\//, '') : '-', t = (n) => n.textContent.trim().replace(/\s+/g, ' ');
+      const out = ['# ' + this.name + ' (' + this.count + ')'];
+      for (const k of this.one ? ['b'] : ['a', 'b']) out.push((this.names[k] || W.box) + ': ' + src(k));
+      for (const f of this.finds) {
+        out.push('', `${f.n}. ${f.title}${f.level ? ' (' + f.level + ')' : ''}`); const w = $('.where', f.li); if (w) out.push('   ' + t(w));
+        $$('dl > div', f.li).forEach((d) => { if (d.children.length > 1) out.push('   ' + t(d.children[0]) + ': ' + t(d.children[1])); }); $$('.more p', f.li).forEach((p) => out.push('   ' + t(p)));
+        const at = ['a', 'b'].filter((k) => f[k] && this.pics[k]).map((k) => (this.names[k] || '') + ' [' + f[k].join(', ') + ']'); if (at.length) out.push('   ' + W.box + ' (x, y, w, h): ' + at.join(', ').trim());
+      }
+      return out.join('\n');
+    }
+  }
+  const all = $$('.doc > section.compare').map((s) => new Compare(s));
+
+  /* the map: one thumbnail per comparison, in regions by data-group */
+  if (all.length > 1) {
+    const map = make('nav', 'map'), head = make('div', 'map-h'), p = make('p', '', W.map), n = all.reduce((t, c) => t + c.finds.length, 0); map.dataset.side = 'a'; map.setAttribute('aria-label', W.map);
+    p.append(make('span', '', n + (all.every((c) => c.one) ? W.find : W.diff) + ', ' + all.length + W.pages)); head.append(p);
+    const two = all.filter((c) => !c.one); if (two.length) head.append(seg(W.sides, [['a', two[0].names.a], ['b', two[0].names.b]], (v) => { map.dataset.side = v; }));
+    head.append(btn('copy', W.copyAll, '', () => copy(all.filter((c) => c.finds.length).map((c) => c.text()).join('\n\n')), true));
+    const regs = make('div', 'regs'), groups = new Map(); all.forEach((c) => { const g = c.sec.dataset.group || ''; groups.set(g, [...(groups.get(g) || []), c]); });
+    groups.forEach((l, g) => {
+      const r = make('div', 'reg'), nodes = make('div', 'nodes'); r.style.setProperty('--k', Math.min(l.length, 5)); if (g) r.append(make('h3', '', g));
+      for (const c of l) {
+        const b = make('button', 'node'), th = make('span', 'thumb'); b.type = 'button';
+        for (const k of ['a', 'b']) if (c.pics[k]) { const im = make('img', c.one ? 'a' : k); im.src = c.pics[k].src; im.alt = ''; th.append(im); }
+        b.append(th); if (c.finds.length) b.append(make('em', '', c.finds.length)); b.append(make('b', '', c.name), make('small', '', c.tally || (c.finds.length ? c.count : W.none)));
+        b.addEventListener('click', () => { c.sec.scrollIntoView({ block: 'start' }); (c.finds[0] ? c.finds[0].btn : c.big).focus({ preventScroll: true }); }); nodes.append(b);
+      }
+      r.append(nodes); regs.append(r);
+    });
+    map.append(head, regs); all[0].sec.before(map);
+  }
+
+  /* ---- flowchart and mind map: the written list is laid out, the words stay in the list ---- */
+  const svgIn = (box) => { const s = el('svg', { 'aria-hidden': 'true' }); box.prepend(s); return s; };
+  /* corners of a line of points, rounded */
+  const bend = (p, r = 12) => {
+    let d = `M${p[0]}`;
+    for (let i = 1; i < p.length - 1; i++) {
+      const [a, b, c] = [p[i - 1], p[i], p[i + 1]], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), q = Math.min(r, l1 / 2, l2 / 2) || 0;
+      d += `L${b[0] - ((b[0] - a[0]) / (l1 || 1)) * q},${b[1] - ((b[1] - a[1]) / (l1 || 1)) * q}Q${b} ${b[0] + ((c[0] - b[0]) / (l2 || 1)) * q},${b[1] + ((c[1] - b[1]) / (l2 || 1)) * q}`;
+    }
+    return d + `L${p[p.length - 1]}`;
+  };
+  class Drawing {
+    constructor(fig, list) {
+      this.fig = fig; this.wrap = make('div', 'fl-stage'); this.box = make('div', 'fl-box'); list.before(this.wrap); this.box.append(list); this.wrap.append(this.box); this.svg = svgIn(this.box);
+      this.open = btn('full', W.full, 'ico fl-open', () => this.full()); this.wrap.after(this.open);
+      this.read(list); this.draw();
+      new ResizeObserver(() => { const w = this.wrap.clientWidth; if (w && w !== this.last) this.draw(); }).observe(this.wrap);
+      if (document.fonts) document.fonts.ready.then(() => this.draw());
+    }
+    draw(w) { this.last = this.wrap.clientWidth; const c = getComputedStyle(this.wrap), W0 = (w || this.last) - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); if (W0 > 0) { this.layout(W0); } }
+    size(w, h) { this.box.style.width = Math.ceil(w) + 'px'; this.box.style.height = Math.ceil(h) + 'px'; this.svg.setAttribute('width', Math.ceil(w)); this.svg.setAttribute('height', Math.ceil(h)); }
+    /* the whole window: more width, so a long flow can run from left to right */
+    full() {
+      const d = make('dialog', 'fl-full'), shut = btn('small', W.small, 'ico fl-open', () => d.close()), cap = $('figcaption', this.fig); d.setAttribute('aria-label', cap ? cap.textContent : W.full);
+      d.append(this.wrap, shut); document.body.append(d); d.showModal(); this.draw();
+      d.addEventListener('close', () => { this.open.before(this.wrap); d.remove(); this.draw(); this.open.focus(); });
+    }
+    hot(node, set) { node.addEventListener('pointerenter', (e) => { if (e.pointerType === 'touch') return; this.box.classList.add('hot'); const on = set(); $$('.on', this.box).forEach((x) => x.classList.remove('on')); on.forEach((x) => x && x.classList.add('on')); }); node.addEventListener('pointerleave', () => this.box.classList.remove('hot')); }
+  }
+
+  /* icons for the steps: data-icon="name"; the kinds bring their own */
+  const STEP = {
+    play: '<path d="M8 5.5v13l10.5-6.5z"/>', ask: '<path d="M8.8 9a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.2-1.7 2.4M12 17.8v.01"/>', check: '<path d="M5.5 12.5l4.3 4.3L18.5 8"/>', stop: '<path d="M7 7l10 10M17 7L7 17"/>', alert: '<path d="M12 4.5l8.5 15h-17zM12 10.5v4M12 17v.01"/>', flag: '<path d="M6 20.5V4.5h11.5l-2.3 4 2.3 4H6"/>',
+    data: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/>', user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.6 3.5-5.6 7.2-5.6s6.6 2 7.2 5.6"/>', users: '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.500c.5-3.3 3-5 6.2-5s5.7 1.7 6.2 5M15.5 5.300a3.4 3.4 0 0 1 0 6.400M17.8 14.900c1.9.7 3.1 2.3 3.4 4.6"/>',
+    mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7.500l7.5 5.5 7.5-5.5"/>', chat: '<path d="M4 12a7.5 7.5 0 0 1 8-7.2 7.5 7.5 0 0 1 8 7.2 7.5 7.5 0 0 1-8 7.2 9 9 0 0 1-3-.5L4.5 20l1.1-3.400A7 7 0 0 1 4 12z"/>', send: '<path d="M20.5 3.500L10 14M20.5 3.500L14 20.5 10 14 3.5 10z"/>', phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.5"/><path d="M11 18h2"/>',
+    money: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.200c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2.1 0 3 5.7 1.4 5.7 4.4 0 1.3-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-3-1.600M12 6v1.700M12 16.300V18"/>', cart: '<path d="M3 4.500h2.500l2.3 11h10l2-7.500H6.3"/><circle cx="9" cy="19.3" r="1.2"/><circle cx="16.8" cy="19.3" r="1.2"/>', box: '<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4.3 7.500L12 11.700l7.7-4.200M12 11.700V21"/>', truck: '<path d="M3 6.500h10.500v10H3zM13.5 10h4l3.5 3.500v3h-7.5"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+    doc: '<path d="M7 3.500h7l4.5 4.500v10.500a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM13.5 3.500V8.500h5M8.5 13h7M8.5 16.500h5"/>', edit: '<path d="M4.5 19.500l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.500zM14 7l3 3"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.800l4.2 4.2"/>', eye: '<path d="M2.8 12C4.8 8 8 6 12 6s7.2 2 9.2 6c-2 4-5.2 6-9.2 6s-7.2-2-9.2-6z"/><circle cx="12" cy="12" r="2.8"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.3 2"/>', calendar: '<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10.500h16M8.5 3.500v4M15.5 3.500v4"/>', chart: '<path d="M4.5 4v15.500H20M9 16v-4M13 16V8.500M17 16v-6"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.700l1-1"/>', idea: '<path d="M9 17.500h6M10 20.500h4M8.5 14.500a6 6 0 1 1 7 0c-.6.5-.8 1.2-.8 3H9.300c0-1.8-.2-2.5-.8-3z"/>',
+    video: '<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M15.5 10.500L21 7.500v9l-5.5-3z"/>', star: '<path d="M12 3.800l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>', lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.5"/>', globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>', repeat: '<path d="M4 11a7 7 0 0 1 12-4.500L19 9M19 4.500V9h-4.500M20 13a7 7 0 0 1-12 4.500L5 15M5 19.500V15h4.5"/>',
+  };
+  const stepIcon = ({ icon: i, kind, tone }) => (STEP[i] ? i : kind === 'start' ? 'play' : kind === 'ask' ? 'ask' : kind === 'data' ? 'data' : tone === 'good' ? 'check' : tone === 'risk' ? (kind === 'end' ? 'stop' : 'alert') : kind === 'end' ? 'flag' : '');
+
+  class Flow extends Drawing {
+    read(ol) {
+      const N = this.nodes = [...ol.children].map((li, i) => ({ li, i, id: li.dataset.id || String(i + 1), kind: li.dataset.kind || 'step', out: [], in: [] })), by = new Map(N.map((n) => [n.id, n]));
+      for (const n of N) { n.t = make('span', 'fl-t'); n.t.append(...n.li.childNodes); n.name = n.t.firstChild ? n.t.firstChild.textContent.trim() : ''; n.li.append(n.t); const k = stepIcon(n.li.dataset); if (k) { const i = make('span', 'fl-i'); i.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${STEP[k]}</svg>`; n.li.prepend(i); } }
+      this.edges = [];
+      N.forEach((n, i) => {
+        const raw = n.li.dataset.to, to = raw == null ? (n.kind !== 'end' && N[i + 1] ? [[N[i + 1].id, '']] : []) : raw.split(';').map((s) => { const k = s.indexOf(':'); return k < 0 ? [s.trim(), ''] : [s.slice(0, k).trim(), s.slice(k + 1).trim()]; });
+        for (const [id, label] of to) { const v = by.get(id); if (v && v !== n) { const e = { u: n, v, label }; this.edges.push(e); n.out.push(e); v.in.push(e); } }
+      });
+      /* a line that goes back up is drawn around the side */
+      const seen = new Map(), walk = (n) => { seen.set(n, 1); for (const e of n.out) { if (seen.get(e.v) === 1) e.back = true; else if (!seen.has(e.v)) walk(e.v); } seen.set(n, 2); };
+      N.filter((n) => !n.in.length).concat(N).forEach((n) => { if (!seen.has(n)) walk(n); });
+      const rank = (n) => n.rank ??= Math.max(-1, ...n.in.filter((e) => !e.back).map((e) => rank(e.u))) + 1; N.forEach(rank);
+      /* a source that only feeds a later step stands right before it */
+      N.forEach((n) => { const o = n.out.filter((e) => !e.back); if (!n.in.length && o.length) n.rank = Math.min(...o.map((e) => e.v.rank)) - 1; });
+      this.chain = N.every((n) => n.out.length < 2 && n.in.length < 2);
+      const L = this.rows = Array.from({ length: Math.max(...N.map((n) => n.rank)) + 1 }, () => []);
+      N.forEach((n) => { n.it = { n, rank: n.rank, up: [], dn: [] }; });
+      for (const e of this.edges) if (!e.back) { let a = e.u.it; e.path = [a]; for (let r = a.rank + 1; r <= e.v.rank; r++) { const b = r === e.v.rank ? e.v.it : { rank: r, up: [], dn: [] }; a.dn.push(b); b.up.push(a); e.path.push(b); a = b; } }
+      const put = (it) => { if (it.put) return; it.put = true; L[it.rank].push(it); it.dn.forEach(put); }; N.filter((n) => !n.it.up.length).forEach((n) => put(n.it)); N.forEach((n) => put(n.it));
+      /* order inside a row: the one with the fewest crossings */
+      const cross = () => { let c = 0; for (let r = 0; r < L.length - 1; r++) { const at = new Map(L[r + 1].map((x, i) => [x, i])), s = L[r].flatMap((x, i) => x.dn.map((y) => [i, at.get(y)])); for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if ((s[i][0] - s[j][0]) * (s[i][1] - s[j][1]) < 0) c++; } return c; };
+      let best = cross(), keep = L.map((r) => [...r]);
+      for (let k = 0; k < 8 && best; k++) { const down = k % 2 === 0, rs = L.map((_, i) => i); for (const r of down ? rs.slice(1) : rs.slice(0, -1).reverse()) { const at = new Map(L[r + (down ? -1 : 1)].map((x, i) => [x, i])), m = new Map(L[r].map((x, i) => { const l = (down ? x.up : x.dn).map((y) => at.get(y)); return [x, l.length ? l.reduce((a, b) => a + b, 0) / l.length : i]; })); L[r].sort((a, b) => m.get(a) - m.get(b)); } const c = cross(); if (c < best) { best = c; keep = L.map((r) => [...r]); } }
+      keep.forEach((r, i) => { L[i] = r; });
+      /* a box whose line goes back stands at the outside, so that line has a free way */
+      for (const e of this.edges) if (e.back) { const r = L[e.u.rank], i = r.indexOf(e.u.it); if (i > 0 && i < r.length - 1) { L[e.u.rank] = [...r.filter((x) => x !== e.u.it), e.u.it]; if (cross() > best) L[e.u.rank] = r; } }
+      /* the main path runs straight: the first answer of a question goes on in line, the others step aside */
+      L.forEach((row, i) => row.forEach((x) => { const ask = (a) => a.n && a.n.kind === 'ask', on = x.up.filter((a) => ask(a) ? a.dn[0] === x : a.dn.length === 1), main = on.find((a) => a.main); x.by = x.up.length < 2 ? on[0] : main; x.main = x.up.length ? !!main || (x.up.length > 1 && !x.up.some((a) => a.main)) : !i; x.aside = !x.by && x.up.length === 1 && ask(x.up[0]); }));
+      for (const e of this.edges) {
+        e.line = el('path', { class: 'fl-e' + (e.back ? ' back' : '') }, this.svg); e.tip = el('path', { class: 'fl-a', d: 'M-5.5,-4.5L0,0L-5.5,4.5' }, this.svg); e.port = el('circle', { class: 'fl-p', r: 3 }, this.svg);
+        if (e.label) { e.tag = make('span', 'fl-l', e.label); e.tag.setAttribute('aria-hidden', 'true'); if (e.u.kind === 'ask' && /^(good|risk)$/.test(e.v.li.dataset.tone || '')) e.tag.dataset.tone = e.v.li.dataset.tone; this.box.append(e.tag); }
+        e.u.li.append(make('span', 'sr', ` ${e.label ? e.label + ': ' : ''}→ ${e.v.name}. `));
+      }
+      for (const n of N) this.hot(n.li, () => { const on = new Set([n.li]), go = (x, k, o) => x[k].forEach((e) => { if (on.has(e.line)) return; [e.line, e.tip, e.port, e.tag, e[o].li].forEach((y) => on.add(y)); go(e[o], k, o); }); go(n, 'out', 'v'); go(n, 'in', 'u'); return on; });
+    }
+    /* a wrapped text leaves its box as wide as it may be: the box is drawn in to its longest line */
+    measure(mw) {
+      this.box.style.setProperty('--mw', mw + 'px'); const r = document.createRange(); for (const n of this.nodes) n.t.style.width = '';
+      const fit = this.nodes.map((n) => { let a = Infinity, b = 0; const w = document.createTreeWalker(n.t, 4); while (w.nextNode()) { if (!w.currentNode.data.trim()) continue; r.selectNodeContents(w.currentNode); for (const c of r.getClientRects()) { a = Math.min(a, c.left); b = Math.max(b, c.right); } } return b > a ? Math.ceil(b - a) + 1 : 0; });
+      this.nodes.forEach((n, i) => { if (fit[i]) n.t.style.width = fit[i] + 'px'; });
+      for (const n of this.nodes) { n.w = n.li.offsetWidth; n.h = n.li.offsetHeight; } for (const e of this.edges) if (e.tag) { e.lw = e.tag.offsetWidth; }
+    }
+    layout(W0) {
+      const dir = this.fig.dataset.dir, right = dir !== 'down' && W0 > 560, tries = [...(right ? [[200, 1], [172, 1], [148, 1]] : []), ...(this.chain ? [[Math.min(420, W0), 0]] : [[280, 0], [244, 0], [210, 0], [160, 0], [136, 0], [118, 0], [94, 0]])];
+      let P; for (const [mw, r] of tries) { const small = !r && mw < 200 && !this.chain; this.box.classList.toggle('tight', small); this.box.classList.toggle('stack', !!r || small); this.measure(mw); P = this.plan(!!r); if (P.w <= W0) break; }
+      const xy = P.right ? (m, c) => [m, c] : (m, c) => [c, m]; this.size(P.w, P.h); this.box.dataset.way = P.right ? 'right' : 'down';
+      for (const n of this.nodes) { const [x, y] = xy(n.it.m, n.it.c); n.li.style.left = x - n.w / 2 + 'px'; n.li.style.top = y - n.h / 2 + 'px'; }
+      for (const e of this.edges) {
+        const p = e.pts.map(([m, c]) => xy(m, c)), a = p[p.length - 2], b = p[p.length - 1], deg = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+        const stop = [b[0] - Math.cos((deg * Math.PI) / 180) * 1, b[1] - Math.sin((deg * Math.PI) / 180) * 1]; e.port.setAttribute('cx', p[0][0]); e.port.setAttribute('cy', p[0][1]);
+        e.line.setAttribute('d', bend([...p.slice(0, -1), stop], 16)); e.tip.setAttribute('transform', `translate(${b}) rotate(${deg})`);
+        if (e.tag) { const [x, y] = xy(...e.at); e.tag.style.left = x + 'px'; e.tag.style.top = y + 'px'; }
+      }
+    }
+    /* positions along the flow (m) and across it (c) */
+    plan(right) {
+      const L = this.rows, main = (x) => x.n ? (right ? x.n.w : x.n.h) : 0, wide = (x) => x.n ? (right ? x.n.h : x.n.w) : 20, SEP = right ? 26 : this.box.classList.contains('tight') ? 18 : 36;
+      const place = (row, want) => { let o = 0; const off = row.map((x, i) => (o += i ? (wide(row[i - 1]) + wide(x)) / 2 + SEP : 0)), bl = []; row.forEach((x, i) => { const w = x.main ? 40 : x.aside ? .05 : x.by ? 3 : 1; bl.push({ s: (want[i] - off[i]) * w, w, n: 1 }); while (bl.length > 1 && bl[bl.length - 2].s / bl[bl.length - 2].w > bl[bl.length - 1].s / bl[bl.length - 1].w) { const b = bl.pop(), a = bl[bl.length - 1]; a.s += b.s; a.w += b.w; a.n += b.n; } }); let i = 0; for (const b of bl) for (let k = 0; k < b.n; k++, i++) row[i].c = b.s / b.w + off[i]; };
+      const mean = (l, d) => l.length ? l.reduce((a, x) => a + x.c, 0) / l.length : d;
+      L.forEach((r) => { let o = 0; r.forEach((x, i) => { o += i ? (wide(r[i - 1]) + wide(x)) / 2 + SEP : 0; x.c = o; }); const mid = o / 2; r.forEach((x) => { x.c -= mid; }); });
+      for (let k = 0; k < 12; k++) { for (let r = 1; r < L.length; r++) place(L[r], L[r].map((x) => (x.by ? x.by.c : mean(x.up, x.c)))); if (k < 11) for (let r = L.length - 2; r >= 0; r--) place(L[r], L[r].map((x) => { const b = x.dn.find((y) => y.by === x); return b ? b.c : mean(x.dn, x.c); })); }
+      place(L[0], L[0].map((x) => mean(x.dn.filter((y) => y.by === x).concat(x.dn).slice(0, x.dn.some((y) => y.by === x) ? 1 : 99), x.c)));
+      /* nearly straight is drawn straight */
+      for (const e of this.edges) if (e.path) for (let i = 1; i < e.path.length; i++) { const a = e.path[i - 1], b = e.path[i]; const d = Math.abs(a.c - b.c); if (d && d < 12 && !a.up.length && a.dn.length === 1) a.c = b.c; else if (d && d < (b.up.length === 1 && !b.dn.length ? 12 : 3)) b.c = a.c; }
+      /* between two rows: one lane per source whose lines would otherwise lie on top of each other */
+      const gaps = []; let m = 0;
+      L.forEach((row, r) => {
+        const size = Math.max(...row.map(main)); row.forEach((x) => { x.m = m + size / 2; x.a = x.m - main(x) / 2; x.b = x.m + main(x) / 2; }); m += size; if (r === L.length - 1) return;
+        const g = row.filter((x) => x.dn.some((y) => y.c !== x.c)).map((x) => ({ x, to: x.dn, lo: Math.min(x.c, ...x.dn.map((y) => y.c)), hi: Math.max(x.c, ...x.dn.map((y) => y.c)) })).sort((a, b) => a.lo - b.lo), lanes = [];
+        for (const a of g) { let t = lanes.findIndex((l) => l.every((b) => { const same = a.to.length === 1 && b.to.length === 1 && a.to[0] === b.to[0], pad = same ? -1 : 10; return a.lo > b.hi + pad || b.lo > a.hi + pad || (same && a.lo >= b.hi - 1); })); if (t < 0) t = lanes.push([]) - 1; lanes[t].push(a); a.x.lane = t; }
+        const tags = this.edges.filter((e) => e.tag && e.path && e.u.rank === r), T = Math.max(1, lanes.length), early = right && tags.length, gap = (right ? Math.max(56, ...tags.map((e) => e.lw + 66)) : tags.length ? 74 : 50) + (T - 1) * 14;
+        gaps[r] = { from: m, gap, T, early }; m += gap;
+      });
+      const lane = (x) => { const g = gaps[x.rank]; if (g.early) return g.from + 22 + (x.lane || 0) * 14; return g.from + g.gap / 2 - 2 + ((x.lane || 0) - (g.T - 1) / 2) * 14; };
+      let lo = Math.min(...L.flat().map((x) => x.c - wide(x) / 2)), hi = Math.max(...L.flat().map((x) => x.c + wide(x) / 2)), nl = 0, nh = 0;
+      for (const e of this.edges) {
+        if (e.back) {
+          const first = (x) => L[x.rank][0] === x, last = (x) => L[x.rank][L[x.rank].length - 1] === x, left = !(last(e.u.it) && last(e.v.it)) && first(e.u.it) && first(e.v.it), s = left ? -1 : 1, span = L.slice(e.v.rank, e.u.rank + 1).flat(), edge = left ? Math.min(...span.map((x) => x.c - wide(x) / 2)) : Math.max(...span.map((x) => x.c + wide(x) / 2)), room = e.tag && !right ? Math.max(30, e.lw / 2 + 12) : this.box.classList.contains('tight') ? 16 : 30, at = edge + s * (room + 16 * (left ? nl++ : nh++));
+          /* another box in the way: leave under the row, arrive above it */
+          const free = (x) => (left ? first(x) : last(x)), u = e.u.it, v = e.v.it, qu = u.c + (s * wide(u)) / 4, qv = v.c + (s * wide(v)) / 4, mu = Math.max(...L[u.rank].map((x) => x.b)) + 15, mv = Math.min(...L[v.rank].map((x) => x.a)) - 17;
+          const go = free(u) ? [[u.m, u.c + (s * wide(u)) / 2], [u.m, at]] : [[u.b, qu], [mu, qu], [mu, at]], come = free(v) ? [[v.m, at], [v.m, v.c + s * (wide(v) / 2 + 2)]] : [[mv, at], [mv, qv], [v.a - 2, qv]];
+          if (!free(u)) m = Math.max(m, mu + 2); e.pts = [...go, ...come]; e.at = [(go[go.length - 1][0] + come[0][0]) / 2, at]; lo = Math.min(lo, at - (e.tag && !right ? e.lw / 2 : 2)); hi = Math.max(hi, at + (e.tag && !right ? e.lw / 2 : 2)); continue;
+        }
+        const q = [[e.path[0].b, e.path[0].c]];
+        for (let i = 1; i < e.path.length; i++) { const a = e.path[i - 1], b = e.path[i]; if (a.c !== b.c) { const t = lane(a); q.push([t, a.c], [t, b.c]); } if (b.n) q.push([b.a - 2, b.c]); }
+        e.pts = q;
+        if (e.tag) { const a = e.path[0], b = e.path[1], t = lane(a), g = gaps[a.rank], far = g.from + g.gap, half = (right ? 22 : e.lw) / 2, d = b.c - a.c, s = Math.sign(d); e.at = d && Math.abs(d) > half * 2 + 34 && !right ? [t, b.c - s * (half + 20)] : a.dn.length > 1 || d ? [right ? (t + far) / 2 - 3 : (d ? t + (far - t) / 2 - 3 : t), b.c] : [(a.b + (b.n ? b.a : far)) / 2 - 4, a.c]; }
+      }
+      for (const x of L.flat()) x.c -= lo; for (const e of this.edges) { e.pts = e.pts.map(([a, c]) => [a, c - lo]); if (e.at) e.at = [e.at[0], e.at[1] - lo]; }
+      return right ? { right, w: m, h: hi - lo } : { right, w: hi - lo, h: m };
+    }
+  }
+
+  class Mind extends Drawing {
+    read(ul) {
+      const all = this.all = [], take = (li, d, slot) => {
+        const sub = [...li.children].find((c) => /^(UL|OL)$/.test(c.tagName)), t = make('span', `mn d${Math.min(d, 3)}` + (slot ? ' s' + slot : '')), n = { t, d, kids: [] };
+        t.append(...[...li.childNodes].filter((c) => c !== sub)); li.prepend(t); all.push(n);
+        if (sub) n.kids = [...sub.children].map((k, i) => { const c = take(k, d + 1, slot || (i % 6) + 1); c.up = n; c.line = el('path', { class: `mn-e d${Math.min(d + 1, 3)} s${slot || (i % 6) + 1}` }, this.svg); return c; });
+        return n;
+      };
+      this.root = take(ul.children[0], 0, 0);
+      const under = (n) => [n.t, n.line, ...n.kids.flatMap(under)];
+      for (const n of all) this.hot(n.t, () => { const on = new Set(under(n)); for (let u = n; u; u = u.up) { on.add(u.t); on.add(u.line); } return on; });
+    }
+    layout(W0) {
+      const R = this.root, GAP = (d) => d === 1 ? 26 : 8, STEP = 48;
+      for (const [mw, both] of [[200, 1], [170, 1], [300, 0], [230, 0], [180, 0]]) {
+        this.box.style.setProperty('--mw', mw + 'px'); for (const n of this.all) { n.w = n.t.offsetWidth; n.h = n.t.offsetHeight; }
+        const H = (n) => n.H = Math.max(n.h, n.kids.reduce((s, k) => s + H(k), 0) + GAP(n.d + 1) * Math.max(0, n.kids.length - 1)), wide = (n) => n.w + (n.kids.length ? STEP + Math.max(...n.kids.map(wide)) : 0); H(R);
+        /* branches share the two sides evenly, in reading order: right side first */
+        const sum = (l) => l.reduce((s, k) => s + k.H, 0) + GAP(1) * Math.max(0, l.length - 1); let cut = R.kids.length;
+        if (both && R.kids.length > 2) { let best = Infinity; for (let i = 1; i < R.kids.length; i++) { const v = Math.max(sum(R.kids.slice(0, i)), sum(R.kids.slice(i))); if (v < best) { best = v; cut = i; } } }
+        const sides = [R.kids.slice(0, cut), R.kids.slice(cut)], ext = sides.map((l) => l.length ? STEP + 12 + Math.max(...l.map(wide)) : 0), w = ext[0] + R.w + ext[1]; if (w > W0) continue;
+        const h = Math.max(R.h, sum(sides[0]), sum(sides[1])); R.x = ext[1]; R.y = h / 2;
+        const put = (l, from, x, y0, s) => { let y = y0; for (const k of l) { k.x = s > 0 ? x : x - k.w; k.y = y + k.H / 2; k.s = s; const a = s > 0 ? from.x + from.w : from.x, b = s > 0 ? k.x - (k.d > 1 ? 7 : 0) : k.x + k.w + (k.d > 1 ? 7 : 0), mid = (a + b) / 2; k.line.setAttribute('d', `M${a},${from.y}C${mid},${from.y} ${mid},${k.y} ${b},${k.y}`); const kh = k.kids.reduce((t, c) => t + c.H, 0) + GAP(k.d + 1) * Math.max(0, k.kids.length - 1); put(k.kids, k, s > 0 ? k.x + k.w + STEP : k.x - STEP, k.y - kh / 2, s); y += k.H + GAP(k.d); } };
+        put(sides[0], R, R.x + R.w + STEP + 12, (h - sum(sides[0])) / 2, 1); put(sides[1], R, R.x - STEP - 12, (h - sum(sides[1])) / 2, -1);
+        for (const n of this.all) { n.t.style.left = n.x + 'px'; n.t.style.top = n.y - n.h / 2 + 'px'; n.t.style.textAlign = n.d > 1 ? (n.s < 0 ? 'right' : 'left') : ''; } this.size(w, h); this.box.dataset.way = 'sides'; return;
+      }
+      /* too narrow for two sides: the same tree, top to bottom */
+      this.box.style.setProperty('--mw', Math.max(140, W0 - 60) + 'px'); let y = 0, w = 0;
+      const down = (n, x) => { n.w = n.t.offsetWidth; n.h = n.t.offsetHeight; n.x = x; y += n.d === 0 ? 0 : n.d === 1 ? 20 : 7; n.y = y + n.h / 2; y += n.h; w = Math.max(w, x + n.w); n.t.style.left = x + 'px'; n.t.style.top = n.y - n.h / 2 + 'px'; n.t.style.textAlign = ''; if (n.up) { const a = n.up.x + 12, b = x - (n.d > 1 ? 7 : 0); n.line.setAttribute('d', bend([[a, n.up.y + n.up.h / 2], [a, n.y], [b, n.y]], 9)); } n.kids.forEach((k) => down(k, x + (n.d ? 32 : 30))); };
+      down(R, 0); this.size(w, y); this.box.dataset.way = 'down';
+    }
+  }
+  const drawings = [...$$('.flow').filter((f) => $('ol > li', f)).map((f) => new Flow(f, $('ol', f))), ...$$('.mind').filter((f) => $('ul > li', f)).map((f) => new Mind(f, $('ul', f)))];
+  addEventListener('beforeprint', () => drawings.forEach((d) => d.draw(700))); addEventListener('afterprint', () => drawings.forEach((d) => d.draw()));
+
+  /* a table that starts with a column of ranks: the ranks become small round numbers */
+  $$('.table-wrap > table').forEach((t) => { const c = $$('tbody tr', t).map((r) => r.children[0]), h = $('thead th', t); if (h && !h.textContent.trim() && c.length && c.every((x) => x && /^\d{1,2}$/.test(x.textContent.trim()))) c.forEach((x) => { const s = make('span', '', x.textContent.trim()); x.classList.add('idx'); x.replaceChildren(s); }); });
+
+  /* floating bar */
+  const root = document.documentElement, isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  try { const t = localStorage.getItem('luma-report-theme'); if (t && !root.dataset.theme) root.dataset.theme = t; } catch {}
+  const top = make('header', 'bar'), left = make('div', 't off'), right = make('div'), h1 = $('h1'), heads = $$('.doc > section').map((s) => [s, $('h2', s)]).filter((x) => x[1]);
+  if (h1) { const a = make('a', '', h1.textContent.trim()); a.href = '#'; left.append(a); new IntersectionObserver(([e]) => left.classList.toggle('off', e.isIntersecting || e.boundingClientRect.top > 0), { rootMargin: '-60px 0px 0px' }).observe(h1); }
+  if (heads.length > 3) {
+    const toc = make('nav', 'toc'); toc.hidden = true; toc.setAttribute('aria-label', W.toc);
+    const b = btn('list', W.toc, 'bare', () => { toc.hidden = !toc.hidden; b.setAttribute('aria-expanded', !toc.hidden); if (!toc.hidden) toc.firstChild.focus({ preventScroll: true }); }, true); b.classList.add('toc-b'); b.setAttribute('aria-expanded', 'false');
+    const shut = () => { toc.hidden = true; b.setAttribute('aria-expanded', 'false'); };
+    heads.forEach(([s, h], i) => { s.id ||= 'part-' + (i + 1); const num = $('.n', h), a = make('a', '', (num ? h.textContent.replace(num.textContent, '') : h.textContent).trim()), c = all.find((x) => x.sec === s); if (c && c.finds.length) a.append(make('span', '', c.finds.length)); a.href = '#' + s.id; a.addEventListener('click', shut); toc.append(a); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.bar')) shut(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !toc.hidden) { shut(); b.focus(); } });
+    right.append(b, toc);
+    /* wide screen, no comparison: the same contents stand beside the text and follow the reader */
+    const doc = $('.doc');
+    if (doc && !all.length && !doc.classList.contains('wide')) {
+      const rail = make('nav', 'rail'), inner = make('div'), links = heads.map(([s, h], i) => { const a = make('a'), n = $('.n', h), t = toc.children[i].textContent; a.href = '#' + s.id; a.title = t; a.style.setProperty('--k', i); a.append(make('i', '', n ? n.textContent.trim() : i + 1), make('b', '', t)); return a; }); rail.setAttribute('aria-label', W.toc); inner.append(...links); rail.append(inner); doc.append(rail); doc.classList.add('has-rail');
+      const spot = () => { const end = innerHeight + scrollY >= root.scrollHeight - 4; let at = -1; heads.forEach(([s], i) => { if (s.getBoundingClientRect().top < 180) at = i; }); if (end && scrollY > 0) at = heads.length - 1; links.forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); };
+      let due = 0; addEventListener('scroll', () => { if (!due) due = requestAnimationFrame(() => { due = 0; spot(); }); }, { passive: true }); spot();
+    }
+  }
+  const tb = btn('moon', W.dark, 'bare ico', () => { root.dataset.theme = isDark() ? 'light' : 'dark'; try { localStorage.setItem('luma-report-theme', root.dataset.theme); } catch {} face(); });
+  const face = () => { const d = isDark(); tb.innerHTML = icon(d ? 'sun' : 'moon'); tb.title = d ? W.light : W.dark; tb.setAttribute('aria-label', tb.title); }; face();
+  right.append(tb); top.append(left, right); document.body.prepend(top);
 })();
 </script>
 </body>

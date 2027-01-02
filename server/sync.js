@@ -10,7 +10,12 @@
 //    what a merge starts from; a file without it is compared with the same file elsewhere, else the owner picks.
 // 5. A file only here goes along when it was made since the last sync; older ones stay (backups). A file deleted on one side is
 //    named and stays on the other: nothing is ever deleted by a sync.
-// 6. A file that changed after the check is left alone. What is replaced is kept in data/sync/undo/, for Undo on both sides.
+// 6. A file that changed after the check is left alone. What is replaced is kept in data/sync/undo/, for Undo on both sides: a week of
+//    syncs, newest first in list.json.
+// 7. auto(ids) does all of it without the page, for the projects that have it on (data/sync/auto.json, off unless turned on): what
+//    needs a choice is held, what a session is still working on waits, the rest goes. It stops to ask before it replaces very many
+//    files, and Undo turns it off. When it runs: server/sync-auto.js.
+// 8. One thing at a time on both sides: a check, a sync, an Undo and an auto sync wait for each other (turn).
 // It goes over the SSH connection of the Server page (server/server-watch.js), and works as the user Luma runs as there, not as root.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,13 +29,17 @@ import zlib from 'node:zlib';
 import { carry } from './server-watch.js';
 import { SKIP } from './download.js';
 import { MAX_TEXT, merge, sides, textOf, view } from './merge.js';
-import { whoChanged } from './sync-who.js';
+import { half, inHand, whoChanged } from './sync-who.js';
 
 const LIST_MAX = 400;      // names per session sent to the page
 const SPOT_MAX = 200;      // choices per project; past that its files are picked as a whole
 const MERGE_MAX = 60 * 1024 * 1024;
 const LOOK_MAX = 20 * 1024 * 1024, IMAGE_MAX = 4 * 1024 * 1024; // files fetched to be looked at, and one picture
 const TELL_MS = 250;
+const UNDO_DAYS = 7, UNDO_MAX = 500 * 1024 * 1024; // how long a sync can be taken back, and what the old versions may take; the last one always can
+const BRAKE = 500;         // an auto sync that would replace more files than this does nothing and says so
+const LOOKING_MS = 15 * 60_000; // the merge screen was used this short ago, and not closed: an auto sync leaves its projects alone
+const HALF_MS = 14 * 86400_000; // a session still at work first edited its files at most this long ago
 const WIN = process.platform === 'win32';
 const BAD_WIN = /[<>:"\\|?*\x00-\x1f]|[ .]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i; // names Windows cannot save
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|avif|ico|bmp|pdf|zip|gz|7z|rar|woff2?|ttf|otf|eot|mp[34]|webm|mov|wav|ogg|xlsx?|docx?|pptx?|exe|dll|db|sqlite)$/i;
@@ -47,7 +56,7 @@ const SUMS = 'xargs -0 -r sha256sum -z -- || true';
 const IMAGE = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp', avif: 'avif', bmp: 'bmp', svg: 'svg+xml', ico: 'x-icon' };
 const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
 const TAR = (dir) => `cd ${quote(dir)} && tar --format=posix --quoting-style=literal --null --verbatim-files-from -czf - -T -`;
-const WORK = (dir, since) => `cd ${quote(dir)} && cat sessions.json && printf '\\0' && cat reviews.json && printf '\\0' && find before -name index.json -newermt @${Math.floor(since / 1000)} -exec sh -c 'for f; do printf "%s\\0" "$f"; cat "$f"; printf "\\0"; done' _ {} + 2>/dev/null || true`;
+const WORK = (dir, since) => `cd ${quote(dir)} && { cat sessions.json && printf '\\0' && cat reviews.json && printf '\\0' && find before -name index.json -newermt @${Math.floor(since / 1000)} -exec sh -c 'for f; do printf "%s\\0" "$f"; cat "$f"; printf "\\0"; done' _ {} + 2>/dev/null || true; } | gzip -1c`;
 // Everything arrives in a folder of its own first. A file is replaced only while it still is as the check saw it (size and second);
 // "list" says per file: put or delete, its number in the folder, what it must be now ("- -": not there), its name.
 const APPLY = (dir, data) => `cd ${quote(dir)} || exit 3
@@ -101,19 +110,27 @@ async function place(from, to, time) {
 
 export class ProjectSync extends EventEmitter {
   // addProject: ({ name, color, about, cwd }) makes the project here. root: Luma's own folder, never written to.
-  constructor(store, { dataDir, watch, addProject, root }) {
+  // main: the one the page shows, for an auto sync that runs beside it.
+  constructor(store, { dataDir, watch, addProject, root, main = null }) {
     super();
-    Object.assign(this, { store, watch, addProject, root, dataDir, dir: path.join(dataDir, 'sync') });
+    Object.assign(this, { store, watch, addProject, root, dataDir, dir: path.join(dataDir, 'sync'), main: main || this });
     this.phase = 'idle'; this.error = ''; this.at = 0; this.list = []; this.only = [];
-    this.last = json(path.join(this.dir, 'undo', 'last.json'), null); // what Undo would take back
+    if (main) return;
+    this.line = Promise.resolve(); this.lookedAt = this.shutAt = 0;
+    try { this.oldUndo(); } catch (e) { console.error('sync undo', e.message); }
+    this.past = json(path.join(this.dir, 'undo', 'list.json'), []); // the syncs Undo can take back, the newest first
   }
+  // f runs when everything before it is done.
+  turn(f) { const m = this.main, p = m.line.then(f); m.line = p.catch(() => {}); return p; }
   get busy() { return ['checking', 'pulling', 'undoing'].includes(this.phase); }
 
   // files: with the names, the sessions and the choices, for an answer; the events that go to every page leave them out.
   public(files = false) {
+    const last = this.main.past[0];
     return {
       phase: this.phase, error: this.error, at: this.at, host: this.watch.host, only: this.only,
-      undo: this.last && { at: this.last.at, names: this.last.projects.map((p) => p.name) },
+      undo: last ? { id: last.id, at: last.at, names: last.projects.map((p) => p.name) } : null,
+      ...(files ? { history: this.main.past.map((u) => ({ id: u.id, at: u.at, auto: u.auto, projects: u.projects.map((p) => ({ id: p.id, name: p.name, count: p.count })) })) } : {}),
       projects: this.list.map((p) => ({
         key: p.key, id: p.id, name: p.name, color: p.color, isNew: p.isNew, path: p.dest, up: p.up, down: p.down, both: p.both, bytes: p.bytes, total: p.total,
         choose: p.spots.length, stay: p.stay, gone: { here: p.gone.here.length, there: p.gone.there.length }, working: p.working,
@@ -143,6 +160,7 @@ export class ProjectSync extends EventEmitter {
     if (c === 255 || (c && !out)) throw new Error(said() || 'The server did not answer');
     return { text: Buffer.concat(got).toString('utf8'), err, code: c };
   }
+  async unzipped(script) { const got = []; await this.run(script, { user: this.user, out: (stdout) => pipeline(stdout, zlib.createGunzip(), async (all) => { for await (const b of all) got.push(b); }) }); return Buffer.concat(got).toString('utf8'); }
   count(p) { return new Transform({ transform: (b, _, cb) => { p.got = Math.min(p.total, p.got + b.length); if (Date.now() - this.toldAt > TELL_MS) this.tell(); cb(null, b); } }); }
   tar(args, cwd) {
     const x = spawn(WIN ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', args, { cwd, windowsHide: true });
@@ -200,7 +218,10 @@ export class ProjectSync extends EventEmitter {
   }
   baseText(p, name) { const id = this.baseOf(p, name); try { return id ? zlib.gunzipSync(fs.readFileSync(path.join(this.baseDir(p.dest), `${id}.gz`))) : null; } catch { return null; } }
   // Files that are now the same on both sides: into the record, and their text next to it. names: [{ name, size, time }], as here.
+  // Another sync may have written both since p was compared, so they are read again.
   async remember(p, names, since) {
+    p.rec = this.readRecord(p.dest); for (const n of p.lost) p.rec.delete(n);
+    p.base = this.readBase(p.dest);
     const dir = this.baseDir(p.dest); await fs.promises.mkdir(dir, { recursive: true });
     const have = new Set(await fs.promises.readdir(dir));
     for (const f of names) p.rec.set(f.name, { size: f.size, time: f.time });
@@ -214,7 +235,7 @@ export class ProjectSync extends EventEmitter {
     p.base.since = since || p.base.since || this.at || Date.now();
     this.writeRecord(p.dest, p.rec); this.save(path.join(dir, 'index.json'), JSON.stringify(p.base));
     // texts that neither the record nor Undo needs any more
-    const used = new Set([p.base, json(path.join(this.undoDir(p.dest), 'undo.json'), {}).base].flatMap((b) => Object.values(b?.files || {}).map((x) => `${x[2]}.gz`)));
+    const used = new Set([...Object.values(p.base.files).map((x) => x[2]), ...this.main.past.flatMap((u) => u.projects.filter((x) => x.dest === p.dest).flatMap((x) => x.texts))].map((id) => `${id}.gz`));
     for (const f of have) if (f.endsWith('.gz') && !used.has(f)) await fs.promises.rm(path.join(dir, f), { force: true });
   }
 
@@ -223,18 +244,22 @@ export class ProjectSync extends EventEmitter {
     if (this.busy) throw new Error('A sync is already going on');
     if (!this.watch.host) throw new Error('Pick your server on the Server page first');
     this.phase = 'checking'; this.error = ''; this.list = []; this.only = []; this.tell();
-    const at = Date.now();
-    try { await this.saving; await this.compare(); this.phase = 'ready'; this.at = at; } catch (e) { this.phase = 'error'; this.error = e.message; }
-    // what is the same on both sides is a base for a later merge
-    if (this.phase === 'ready') this.saving = (async () => { for (const p of this.list) if (!p.isNew) await this.remember(p, p.equal, 0).catch(() => {}); })();
+    await new Promise((seen) => {
+      this.saving = this.turn(async () => {
+        const at = Date.now();
+        try { await this.compare(); this.phase = 'ready'; this.at = at; this.lookedAt = this.shutAt > at ? 0 : at; } catch (e) { this.phase = 'error'; this.error = e.message; }
+        seen();
+        // what is the same on both sides is a base for a later merge
+        if (this.phase === 'ready') for (const p of this.list) if (!p.isNew) await this.remember(p, p.equal, 0).catch(() => {});
+      });
+    });
     this.tell();
     return this.public(true);
   }
 
-  async compare() {
-    const [user, home, ...rest] = (await this.run(WHERE)).text.split('\0');
-    this.user = /^[a-z_][\w-]*$/i.test(user) ? user : ''; this.data = `${home}/data`;
-    let theirs; try { theirs = JSON.parse(rest.join('\0')); } catch { throw new Error('The project list on the server cannot be read'); }
+  // The projects of the server, each with the one here it is the same as. own: also Luma's own folder. -> { list, mine, used }
+  pairs(text, own = false) {
+    let theirs; try { theirs = JSON.parse(text); } catch { throw new Error('The project list on the server cannot be read'); }
     theirs = (Array.isArray(theirs) ? theirs : theirs.projects || []).filter((p) => p?.cwd?.startsWith('/') && !/[\r\n]/.test(p.cwd));
     const mine = this.store.projects.filter((p) => p.cwd), used = new Set(), list = [];
     const folder = (p) => low(path.win32.basename(p.cwd.replace(/[\\/]+$/, ''))); // takes / as well
@@ -249,7 +274,15 @@ export class ProjectSync extends EventEmitter {
     const homes = {}; for (const p of list.some((x) => x.id) ? list.filter((x) => x.id).map((x) => x.dest) : mine.map((p) => path.resolve(p.cwd))) homes[path.dirname(p)] = (homes[path.dirname(p)] || 0) + 1;
     const place = Object.entries(homes).sort((a, b) => b[1] - a[1])[0]?.[0] || os.homedir();
     for (const p of list) if (p.isNew) p.dest = path.join(place, p.folder);
-    const fine = list.filter((p) => !(p.isNew && WIN && BAD_WIN.test(p.folder)) && !inside(p.dest, this.root) && !inside(this.root, p.dest));
+    return { list: list.filter((p) => !(p.isNew && WIN && BAD_WIN.test(p.folder)) && (own || !this.isOwn(p.dest))), mine, used };
+  }
+  isOwn(dir) { return inside(path.resolve(dir), this.root) || inside(this.root, path.resolve(dir)); } // Luma's own folder is never synced
+  // ids: only these projects of this computer, for an auto sync: it also has to know what is being worked on. 'new:<key>': one that is only on the server.
+  async compare(ids = null) {
+    const [user, home, ...rest] = (await this.run(WHERE)).text.split('\0');
+    this.user = /^[a-z_][\w-]*$/i.test(user) ? user : ''; this.data = `${home}/data`;
+    const { list, mine, used } = this.pairs(rest.join('\0'));
+    const fine = list.filter((p) => !ids || ids.includes(p.isNew ? `new:${p.key}` : p.id));
     this.only = mine.filter((p) => !used.has(p.id)).map((p) => p.name);
 
     const files = new Map(); let now = null;
@@ -257,7 +290,7 @@ export class ProjectSync extends EventEmitter {
       if (l[0] === 'P') files.set(l.slice(1), now = []);
       else if (l[0] === 'F' && now) { const [size, time, ...name] = l.slice(1).split('\t'); now.push({ name: name.join('\t'), size: Number(size), time: Number(time) }); }
     }
-    const out = fine.filter((p) => files.has(p.dir)).map((p) => ({ ...p, all: files.get(p.dir), items: [], equal: [], stamp: [], skipped: [], failed: [], gone: { here: [], there: [] }, spots: [], changes: [], working: [], seen: new Map(), by: new Map(), stay: 0, state: '', got: 0, total: 0, done: 0, error: '' }));
+    const out = fine.filter((p) => files.has(p.dir)).map((p) => ({ ...p, all: files.get(p.dir), items: [], equal: [], stamp: [], lost: [], held: 0, skipped: [], failed: [], gone: { here: [], there: [] }, spots: [], changes: [], working: [], seen: new Map(), by: new Map(), stay: 0, state: '', got: 0, total: 0, done: 0, error: '' }));
     const ask = []; // the same size there and here, or as last time: the content decides
     for (const p of out) {
       p.rec = this.readRecord(p.dest); p.base = this.readBase(p.dest); p.since = p.base.since; p.diff = [];
@@ -283,12 +316,12 @@ export class ProjectSync extends EventEmitter {
         else if (p.since && (f.time * 1000 > p.since || f.born > p.since)) p.items.push({ name: f.name, kind: 'up', far: null, here: { size: f.size, time: f.time } });
         else p.stay++;
       }
-      for (const n of p.rec.keys()) if (!seen.has(keyOf(n)) && !p.gone.there.includes(n)) p.rec.delete(n); // gone on both sides
+      for (const n of p.rec.keys()) if (!seen.has(keyOf(n)) && !p.gone.there.includes(n)) { p.rec.delete(n); p.lost.push(n); } // gone on both sides
     }
     const sums = new Map(ask.length ? (await this.run(SUMS, { user: this.user, input: ask.map(({ p, d }) => `${p.dir}/${d.name}\0`).join('') })).text.split('\0').filter(Boolean).map((l) => [l.slice(66), l.slice(0, 64)]) : []);
     // the sessions there are asked for meanwhile; without them the sync goes on, it only cannot say who
     const old = out.filter((p) => !p.isNew), from = old.length ? Math.min(...old.map((p) => p.since || 0)) : 0;
-    const work = out.length ? this.run(WORK(this.data, from), { user: this.user }).then((r) => r.text, () => '') : '';
+    const work = out.length ? this.unzipped(WORK(this.data, ids ? Math.min(from, Date.now() - HALF_MS) : from)).catch(() => '') : '';
     await each(out, 3, (p) => this.sort(p, sums));
     await this.who(out, from, await work);
     this.list = out.sort((a, b) => !a.items.length - !b.items.length || a.isNew - b.isNew || a.name.localeCompare(b.name, 'en'));
@@ -347,16 +380,17 @@ export class ProjectSync extends EventEmitter {
 
   // Which session made each change, on either side.
   async who(list, from, text) {
-    const news = list.filter((p) => p.items.length); if (!news.length) return;
+    const news = list.filter((p) => p.items.length || p.stamp.length); if (!news.length) return;
     const far = { sessions: [], reviews: [], before: new Map() }, here = { sessions: this.store.sessions || [], reviews: this.store.reviews || [], before: new Map() };
     try {
       const [s, r, ...b] = text.split('\0');
-      far.sessions = JSON.parse(s); far.reviews = JSON.parse(r);
+      far.sessions = JSON.parse(s); far.reviews = JSON.parse(r); this.saw = true;
       for (let i = 0; i + 1 < b.length; i += 2) try { far.before.set(b[i].split('/')[1], Object.values(JSON.parse(b[i + 1]))); } catch {}
     } catch {}
-    for (const s of here.sessions) if (s.updatedAt >= from && news.some((p) => s.cwd && inside(path.resolve(s.cwd), p.dest))) here.before.set(s.id, Object.values(json(path.join(this.dataDir, 'before', s.id, 'index.json'), {})));
+    for (const s of here.sessions) if (half(s) || (s.updatedAt >= from && news.some((p) => s.cwd && inside(path.resolve(s.cwd), p.dest)))) here.before.set(s.id, Object.values(json(path.join(this.dataDir, 'before', s.id, 'index.json'), {})));
     for (const p of news) {
       const groups = new Map(), by = new Map();
+      p.inHand = [inHand({ ...here, dir: p.dest, win: WIN }), inHand({ ...far, dir: p.dir, win: false })];
       for (const side of ['here', 'there']) {
         const files = p.items.filter((f) => f.kind === 'both' || f.kind === (side === 'here' ? 'up' : 'down'));
         const w = whoChanged({ ...(side === 'here' ? here : far), dir: side === 'here' ? p.dest : p.dir, since: p.since || 0, files: files.map((f) => ({ name: f.name, time: (side === 'here' ? f.here : f.far).time })), win: side === 'here' && WIN });
@@ -381,6 +415,7 @@ export class ProjectSync extends EventEmitter {
   async file(key, name) {
     const p = this.list.find((x) => x.key === key), f = this.phase === 'ready' && p?.items.find((x) => x.name === name);
     if (!f) throw new Error('Check for changes first');
+    this.lookedAt = Date.now();
     const out = { name, kind: f.kind, whole: f.kind === 'both' && !f.make ? f.ids[0] : '', here: f.here && { size: f.here.size, time: f.here.time }, there: f.far && { size: f.far.size, time: f.far.time }, by: { here: p.by.get(`here ${name}`) || [], there: p.by.get(`there ${name}`) || [] }, blocks: null, images: null, why: '' };
     if (f.parts) return { ...out, blocks: view(f.parts) };
     const type = IMAGE[path.extname(name).slice(1).toLowerCase()], sizes = [f.here, f.far].filter(Boolean).map((x) => x.size);
@@ -429,24 +464,89 @@ export class ProjectSync extends EventEmitter {
     }
     this.phase = 'pulling'; for (const p of list) p.state = 'wait'; for (const p of this.list) p.seen.clear();
     this.tell();
-    this.job = (async () => {
-      await this.saving; await this.clearUndo();
+    this.job = this.turn(async () => {
+      const run = this.newUndo(false);
       for (const p of list) {
         p.state = 'pull'; this.tell();
-        try { await this.bring(p); p.state = 'done'; } catch (e) { p.state = 'error'; p.error = e.message; }
+        try { await this.bring(p, run); p.state = 'done'; } catch (e) { p.state = 'error'; p.error = e.message; }
         this.tell();
       }
+      await this.pruneUndo();
       this.phase = 'done'; this.tell();
-    })();
+    });
     return this.public(true);
   }
 
-  async bring(p) {
+  // ---- by itself ---------------------------------------------------------------------------------------------------------
+  // { project id: { on, at, why } }, why: 'undo' when an Undo turned it off.
+  autoAll() { return json(path.join(this.dir, 'auto.json'), {}); }
+  setAuto(id, on, why = '') { this.save(path.join(this.dir, 'auto.json'), JSON.stringify({ ...this.autoAll(), [id]: { on: !!on, at: Date.now(), why } })); }
+
+  // Syncs these projects as far as no choice is needed. part: the ones where sessions are still at work, of which only what a finished
+  // session made goes. -> per project { id, name, state, done, held, later, waits, over, failed, error }, held: files that need a choice, later:
+  // files still being worked on (waits: by which sessions), state: 'done', 'same' (nothing to do), 'off', 'open' (the owner has it on the merge screen), 'brake'
+  // (over: files it would replace), 'error'. asks, stays: the names of the held ones and of those still being worked on.
+  auto(ids, { brake = BRAKE, part = [] } = {}) {
+    return this.turn(async () => {
+      const on = this.autoAll(), say = (id, state, more) => ({ id, name: this.store.projects.find((p) => p.id === id)?.name || '', state, done: 0, held: 0, later: 0, waits: [], over: 0, failed: [], error: '', asks: [], stays: [], ...more });
+      const seen = this.phase === 'ready' && Date.now() - this.lookedAt < LOOKING_MS ? this.list.filter((p) => p.items.length).map((p) => p.id) : [];
+      const go = ids.filter((id) => on[id]?.on && !seen.includes(id)), out = new Map(ids.map((id) => [id, say(id, !on[id]?.on ? 'off' : 'open')]));
+      if (!go.length) return [...out.values()];
+      const me = new ProjectSync(this.store, { dataDir: this.dataDir, watch: this.watch, addProject: this.addProject, root: this.root, main: this });
+      try {
+        if (!this.watch.host) throw new Error('Pick your server on the Server page first');
+        me.at = Date.now(); await me.compare(go);
+        if (!me.saw && me.list.some((p) => p.items.length)) throw new Error('The sessions on the server cannot be read');
+      } catch (e) { for (const id of go) out.set(id, say(id, 'error', { error: e.message })); return [...out.values()]; }
+      for (const id of go) out.set(id, say(id, 'error', { error: 'Not found on both sides' }));
+      const run = this.newUndo(true);
+      for (const p of me.list) {
+        p.picks = {}; p.wait = new Set(p.items.filter((f) => p.inHand.some((h) => h.has(f.name)) || (part.includes(p.id) && !me.finished(p, f))).map((f) => f.name));
+        p.stamp = p.stamp.filter((f) => !p.inHand.some((h) => h.has(f.name)));
+        const asks = p.items.filter((f) => f.kind === 'both' && f.ids.length && !p.wait.has(f.name)).map((f) => f.name), stays = [...p.wait]; p.held = asks.length;
+        for (const f of p.items) if (f.kind === 'both' && f.make && !f.ids.length) f.made = f.make({});
+        const waits = p.wait.size ? ['here', 'there'].flatMap((side, i) => p.inHand[i].ids.map((id) => `${side} ${id}`)) : [];
+        const move = p.items.filter((f) => !me.holds(p, f)), over = move.filter((f) => f.far && f.here).length;
+        if (over > brake) { out.set(p.id, say(p.id, 'brake', { over, held: p.held, later: p.wait.size, waits })); continue; }
+        try {
+          if (move.length || p.stamp.length) await me.bring(p, run);
+          await me.remember(p, p.equal, move.length ? 0 : this.sinceOf(p, me.at));
+          out.set(p.id, say(p.id, move.length ? 'done' : 'same', { asks, stays, done: p.done, held: p.held, later: p.wait.size, waits, failed: p.failed }));
+        } catch (e) { out.set(p.id, say(p.id, 'error', { error: e.message, held: p.held, later: p.wait.size })); }
+      }
+      await this.pruneUndo();
+      if (run.projects.length) this.tell(); // there is a newer one to undo
+      return [...out.values()];
+    });
+  }
+  // A project that is only on the server, made here with its files and synced by itself from then on. -> its id here
+  join(key) {
+    return this.turn(async () => {
+      if (!this.watch.host) throw new Error('Pick your server on the Server page first');
+      const me = new ProjectSync(this.store, { dataDir: this.dataDir, watch: this.watch, addProject: this.addProject, root: this.root, main: this });
+      me.at = Date.now(); await me.compare([`new:${key}`]);
+      const p = me.list[0]; if (!p) throw new Error('This project is no longer on the server, or already here');
+      p.picks = {}; for (const f of p.items) if (f.kind === 'both' && f.make && !f.ids.length) f.made = f.make({}); // its folder may be here already, without a project
+      await me.bring(p, this.newUndo(true));
+      this.setAuto(p.id, true);
+      return p.id;
+    });
+  }
+  // On every side that changed it, by a session that is over, and not saved again since.
+  finished(p, f) { return (f.kind === 'both' ? ['here', 'there'] : [f.kind === 'up' ? 'here' : 'there']).every((side) => (p.by.get(`${side} ${f.name}`) || []).some((s) => !s.half && (side === 'here' ? f.here : f.far).time * 1000 <= s.at + 2000)); }
+  closed() { this.lookedAt = 0; this.shutAt = Date.now(); return { ok: true }; } // the merge screen is shut, maybe while it still looked
+  holds(p, f) { return !!p.wait?.has(f.name) || f.kind === 'both' && f.ids.some((id) => !p.picks[id]); }
+  // From when on a file that is only here counts as new. Not moved on while something stayed behind: it must still be seen, and named
+  // with its session, next time.
+  sinceOf(p, at) { return (p.failed.length || p.held || p.wait?.size) && p.since ? p.since : at; }
+
+  // run: the sync it belongs to, for Undo. A file with an open choice is left as it is.
+  async bring(p, run) {
     const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'luma-sync-')), old = path.join(tmp, 'in'), made = path.join(tmp, 'made'), stamp = Math.floor(Date.now() / 1000);
     const at = (f) => path.join(p.dest, f.name), fail = (f, w) => { f.bad = true; p.failed.push({ name: f.name, why: w }); };
     try {
       await fs.promises.mkdir(old); await fs.promises.mkdir(made);
-      const items = p.items.map((f) => ({ ...f, way: f.kind !== 'both' || f.made ? f.kind : p.picks[f.ids[0]] === 'here' ? 'up' : 'down' })), get = items.filter((f) => f.far);
+      const items = p.items.filter((f) => !this.holds(p, f)).map((f) => ({ ...f, way: f.kind !== 'both' || f.made ? f.kind : p.picks[f.ids[0]] === 'here' ? 'up' : 'down' })), get = items.filter((f) => f.far);
       const outBytes = items.reduce((a, f) => a + (f.way === 'up' ? f.here.size : f.way === 'both' ? f.made.length : 0), 0);
       p.total = get.reduce((a, f) => a + f.far.size, 0) + outBytes;
       // all of it lands in a temp folder first: a connection that drops leaves the project as it was
@@ -461,7 +561,7 @@ export class ProjectSync extends EventEmitter {
         else { f.from = f.way === 'up' ? at(f) : path.join(old, f.name); f.next = f.way === 'up' ? f.here : f.far; }
       }
       const go = items.filter((f) => !f.bad);
-      const undo = !p.isNew && go.length ? await this.keepUndo(p, go, old) : null;
+      const undo = !p.isNew && go.length ? await this.keepUndo(p, go, old, run) : null;
       const jobs = go.filter((f) => f.way !== 'down').map((f) => ({ op: 'P', name: f.name, from: f.from, time: f.next.time, now: f.far, f }));
       try { await this.send(p, jobs, tmp); } catch (e) { throw new Error(`${e.message}. Check again to see how far it came`); }
       for (const j of jobs) if (j.got !== 'K') fail(j.f, j.got === 'X' ? CHANGED('the server') : 'Could not be saved on the server');
@@ -479,56 +579,87 @@ export class ProjectSync extends EventEmitter {
       for (const f of p.stamp) { await fs.promises.utimes(at(f), f.far.time, f.far.time).then(() => good.push({ name: f.name, ...f.far }), () => {}); }
       if (undo) { // only what really changed can be taken back
         for (const x of undo.files) { if (!landed.has(x.name)) delete x.there; if (!came.has(x.name)) delete x.here; }
-        undo.files = undo.files.map((x) => (x.here || x.there ? x : { name: x.name })); this.save(path.join(this.undoDir(p.dest), 'undo.json'), JSON.stringify(undo));
+        undo.files = undo.files.map((x) => (x.here || x.there ? x : { name: x.name })); this.save(path.join(this.undoDir(run.id, p.dest), 'undo.json'), JSON.stringify(undo));
       }
       // one that did not come along must still count as new next time
       if (p.isNew) { await fs.promises.mkdir(p.dest, { recursive: true }); p.id = this.addProject({ name: p.name, color: p.color, about: p.about, cwd: p.dest }).id; }
-      await this.remember(p, good, p.failed.length && p.since ? p.since : this.at);
+      await this.remember(p, good, this.sinceOf(p, this.at));
     } finally { await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}); }
   }
 
   // ---- taking it back ----------------------------------------------------------------------------------------------------
-  // One sync back. Per project undo.json: what each file was (on a side that got another version) and what the sync made of it,
-  // plus the record and the base of before. The old versions lie next to it, h<n> from here and t<n> from the server.
-  undoDir(dest) { return path.join(this.dir, 'undo', path.basename(dest)); }
-  async clearUndo() { this.last = null; await fs.promises.rm(path.join(this.dir, 'undo'), { recursive: true, force: true }); }
-  async keepUndo(p, items, old) {
-    const dir = this.undoDir(p.dest); await fs.promises.mkdir(dir, { recursive: true });
+  // undo/list.json names the syncs: [{ id, at, auto, host, user, data, bytes, projects }]. In undo/<id>/<folder>/ per project undo.json:
+  // what each file was (on a side that got another version), what the sync made of it, and what the record and the base said of it
+  // before (was). The old versions lie next to it, h<n> from here and t<n> from the server.
+  undoDir(id, dest) { return path.join(this.dir, 'undo', id, path.basename(dest)); }
+  savePast() { this.save(path.join(this.dir, 'undo', 'list.json'), JSON.stringify(this.main.past)); }
+  newUndo(auto) { let at = Date.now(); while (this.main.past.some((u) => u.id === `u${at}`)) at++; return { id: `u${at}`, at, auto, host: this.watch.host, user: '', data: '', bytes: 0, projects: [] }; }
+  async dropUndo(list) {
+    const m = this.main; m.past = m.past.filter((u) => !list.includes(u)); this.savePast();
+    for (const u of list) await fs.promises.rm(path.join(this.dir, 'undo', u.id), { recursive: true, force: true }).catch(() => {});
+  }
+  async pruneUndo() {
+    let sum = 0; const old = Date.now() - UNDO_DAYS * 86400_000;
+    const drop = this.main.past.filter((u, i) => { sum += u.bytes; return i > 0 && (u.at < old || sum > UNDO_MAX); });
+    if (drop.length) await this.dropUndo(drop);
+  }
+  // Before 1 Jan 2027 only the last sync was kept: last.json, and per project the whole record.
+  oldUndo() {
+    const dir = path.join(this.dir, 'undo'), file = path.join(dir, 'last.json'), last = json(file, null); if (!last) return;
+    const u = { ...last, id: `u${last.at}`, auto: false, bytes: 0, projects: [] };
+    for (const p of last.projects) {
+      const from = path.join(dir, path.basename(p.dest)), to = path.join(dir, u.id, path.basename(p.dest)), x = json(path.join(from, 'undo.json'), null) || json(path.join(to, 'undo.json'), null); if (!x) continue;
+      if (x.record) { const rec = new Map(x.record); x.was = this.wasOf(x.files, rec, x.base); x.since = x.base.since || 0; delete x.record; delete x.base; this.save(path.join(fs.existsSync(from) ? from : to, 'undo.json'), JSON.stringify(x)); }
+      if (fs.existsSync(from)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); }
+      for (const n of fs.readdirSync(to)) if (n !== 'undo.json') u.bytes += fs.statSync(path.join(to, n)).size;
+      u.projects.push({ ...p, count: x.files.filter((f) => f.here || f.there).length, texts: this.textsOf(x.was) });
+    }
+    if (u.projects.length) this.save(path.join(dir, 'list.json'), JSON.stringify([u]));
+    fs.rmSync(file);
+  }
+  wasOf(files, rec, base) { return Object.fromEntries(files.map((f) => [f.name, [rec.get(f.name) || null, base.files[f.name] || null]])); }
+  textsOf(was) { return [...new Set(Object.values(was).map(([, b]) => b?.[2]).filter(Boolean))]; }
+  async keepUndo(p, items, old, run) {
+    const dir = this.undoDir(run.id, p.dest); await fs.promises.mkdir(dir, { recursive: true });
     const files = [];
     for (const [i, f] of items.entries()) {
       const x = { name: f.name, next: f.next };
-      if (f.way !== 'up') { x.here = f.here || 'none'; if (f.here) await fs.promises.copyFile(path.join(p.dest, f.name), path.join(dir, `h${i}`)); }
-      if (f.way !== 'down') { x.there = f.far || 'none'; if (f.far) await fs.promises.copyFile(path.join(old, f.name), path.join(dir, `t${i}`)); }
+      if (f.way !== 'up') { x.here = f.here || 'none'; if (f.here) { await fs.promises.copyFile(path.join(p.dest, f.name), path.join(dir, `h${i}`)); run.bytes += f.here.size; } }
+      if (f.way !== 'down') { x.there = f.far || 'none'; if (f.far) { await fs.promises.copyFile(path.join(old, f.name), path.join(dir, `t${i}`)); run.bytes += f.far.size; } }
       files.push(x);
     }
-    const undo = { dir: p.dir, dest: p.dest, files, record: [...p.rec], base: structuredClone(p.base) };
+    const base = this.readBase(p.dest), undo = { dir: p.dir, dest: p.dest, files, was: this.wasOf(files, this.readRecord(p.dest), base), since: base.since || 0 };
     this.save(path.join(dir, 'undo.json'), JSON.stringify(undo));
-    this.last = { at: Date.now(), host: this.watch.host, user: this.user, data: this.data, projects: [...(this.last?.projects || []), { key: p.key, id: p.id, name: p.name, color: p.color, dest: p.dest }] };
-    this.save(path.join(this.dir, 'undo', 'last.json'), JSON.stringify(this.last));
+    run.projects.push({ key: p.key, id: p.id, name: p.name, color: p.color, dest: p.dest, count: files.length, texts: this.textsOf(undo.was) });
+    Object.assign(run, { user: this.user, data: this.data });
+    if (!this.main.past.includes(run)) this.main.past.unshift(run);
+    this.savePast();
     return undo;
   }
 
-  undo() {
+  // id: which one, else the last. An older one leaves what a later sync or somebody changed since.
+  undo(id = '') {
     if (this.busy) throw new Error('A sync is already going on');
-    const last = this.last; if (!last) throw new Error('There is no sync to undo');
+    const last = id ? this.past.find((u) => u.id === id) : this.past[0]; if (!last) throw new Error('There is no sync to undo');
     if (last.host !== this.watch.host) throw new Error(`That sync was with ${last.host}. Pick it on the Server page first`);
-    this.user = last.user; this.data = last.data; this.error = ''; this.only = [];
+    this.error = ''; this.only = [];
+    const on = this.autoAll(); for (const p of last.projects) if (on[p.id]?.on) this.setAuto(p.id, false, 'undo'); // else the next one would do it all again
     this.list = last.projects.map((p) => ({ ...p, isNew: false, up: 0, down: 0, both: 0, bytes: 0, total: 0, got: 0, done: 0, stay: 0, items: [], spots: [], changes: [], working: [], skipped: [], failed: [], gone: { here: [], there: [] }, state: 'wait', error: '' }));
     this.phase = 'undoing'; this.tell();
-    this.job = (async () => {
-      await this.saving;
+    this.job = this.turn(async () => {
+      this.user = last.user; this.data = last.data;
       for (const p of this.list) {
         p.state = 'pull'; this.tell();
-        try { await this.back(p); p.state = 'done'; } catch (e) { p.state = 'error'; p.error = e.message; }
+        try { await this.back(p, last.id); p.state = 'done'; } catch (e) { p.state = 'error'; p.error = e.message; }
         this.tell();
       }
-      if (this.list.every((p) => p.state === 'done')) await this.clearUndo();
+      if (this.list.every((p) => p.state === 'done')) await this.dropUndo([last]);
       this.phase = 'undone'; this.tell();
-    })();
+    });
     return this.public(true);
   }
-  async back(p) {
-    const dir = this.undoDir(p.dest), u = json(path.join(dir, 'undo.json'), null); if (!u) throw new Error('The old versions are gone');
+  async back(p, id) {
+    const dir = this.undoDir(id, p.dest), u = json(path.join(dir, 'undo.json'), null); if (!u) throw new Error('The old versions are gone');
     const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'luma-sync-')), missed = new Set(), done = new Set();
     try {
       const jobs = u.files.map((f, i) => ({ f, i })).filter(({ f }) => f.there).map(({ f, i }) => (f.there === 'none' ? { op: 'D', name: f.name, now: f.next } : { op: 'P', name: f.name, from: path.join(dir, `t${i}`), time: f.there.time, now: f.next }));
@@ -547,7 +678,11 @@ export class ProjectSync extends EventEmitter {
       }
       for (const n of missed) p.failed.push({ name: n, why: 'Changed after the sync, left as it is' });
       p.done = [...done].filter((n) => !missed.has(n)).length;
-      this.writeRecord(p.dest, new Map(u.record)); this.save(path.join(this.baseDir(p.dest), 'index.json'), JSON.stringify(u.base));
+      // only what went back is as it was before; what later syncs did with other files stays known
+      const rec = this.readRecord(p.dest), base = this.readBase(p.dest);
+      for (const n of done) { const [r, b] = u.was[n] || []; if (r) rec.set(n, r); else rec.delete(n); if (b) base.files[n] = b; else delete base.files[n]; }
+      base.since = Math.min(base.since || 0, u.since);
+      this.writeRecord(p.dest, rec); this.save(path.join(this.baseDir(p.dest), 'index.json'), JSON.stringify(base));
     } finally { await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}); }
   }
 }

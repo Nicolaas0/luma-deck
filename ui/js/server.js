@@ -21,8 +21,8 @@ function svSay(a) {
 
 function serverArrived(s) {
   S.server = s;
-  $('.navbtn[data-view="server"]').hidden = !s.hosts.length && !s.host;
-  setBadge('#badge-server', s.alerts.length, s.alerts.length === 1 ? 'alert' : 'alerts');
+  $('.navbtn[data-view="server"]').hidden = !s.host; // picked in Settings > Your server
+  svBadge();
   const fresh = SV.seen ? s.alerts.filter((a) => !SV.seen.has(a.id)) : [];
   SV.seen = new Set(s.alerts.map((a) => a.id));
   for (const a of fresh) {
@@ -30,9 +30,50 @@ function serverArrived(s) {
     if (S.booted) notify(`${s.host}: ${svSay(a)}`, 'server');
   }
   if (S.view === 'server') paintServer();
-  syPaintButton();
+  if (S.booted && S.far.list.length && !S.far.up) sessionsSoon(); // the note above the list says why
+  if (S.view === 'settings' && !setupShowing() && $('#set-p-server')) { setPaint('server'); setNav(); }
   // the desktop app's switch to the Luma on that server (electron/main.cjs); an address once found is kept while it does not answer
   if (!s.local && (!s.host || s.about?.luma)) window.lumaShell?.setServer?.(s.host ? s.about.luma : '');
+}
+
+// ---- the one icon in the top bar for all that is about the server: a menu with the two Lumas of the desktop app (electron/preload.cjs
+// tells which one this is and what waits in the other), the page below, Sync all and the settings
+const SV_PLACE = { laptop: 'Laptop', server: 'VPS' };
+const svOther = () => (SV.places?.server ? (SV.places.place === 'laptop' ? 'server' : 'laptop') : '');
+const svCount = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+function svBadge() {
+  const a = S.server?.alerts.length || 0, to = svOther(), w = to ? SV.places.waiting[to] || 0 : 0;
+  setBadge('#badge-server', a + w, a && w ? 'to look at' : w ? `waiting on the ${to === 'server' ? 'VPS' : 'laptop'}` : a === 1 ? 'alert' : 'alerts');
+}
+function svItems() {
+  const s = S.server, p = SV.places, a = s.alerts.length;
+  const at = (k) => { const on = p.place === k, n = on ? 0 : p.waiting[k] || 0, away = !on && k === 'server' && p.away; return { icon: k === 'server' ? 'server' : 'monitor', label: SV_PLACE[k], on, dot: !away && n > 0, hint: away ? 'Cannot be reached' : n ? `${n} waiting` : '', run: () => { if (!on) window.lumaShell.goPlace(k); } }; };
+  return [
+    ...(svOther() ? [at('laptop'), at('server'), '-'] : []),
+    { icon: 'terminal', label: 'Status and terminal', dot: a > 0, hint: a ? svCount(a, 'alert') : 'Alt+9', run: () => navGo($('.navbtn[data-view="server"]')) },
+    ...(syCan() ? [{ icon: 'sync', label: 'Sync all', hint: syBusy() ? 'Syncing' : '', run: () => syncOpen() }] : []),
+    ...(s.local ? [] : ['-', { icon: 'sliders', label: 'Server settings', run: () => setGo('server') }]),
+  ];
+}
+// false: nothing to choose from (a phone has its own sheet, a Luma on the server outside the app only the page), so the click opens the page
+function svMenu(b) {
+  const items = onPhone() ? [] : svItems(); if (items.length < 2) return false;
+  if (performance.now() - (SV.shutAt || 0) < 400) return true; // this click closed it
+  const r = b.getBoundingClientRect(), m = ctxMenu(r.left, r.bottom + 4, items, b), off = m._off;
+  m.classList.add('sv-menu'); m.setAttribute('aria-label', 'Server'); b.setAttribute('aria-expanded', 'true');
+  const press = (e) => { if (b.contains(e.target)) SV.shutAt = performance.now(); };
+  addEventListener('pointerdown', press, true);
+  m._off = () => { off(); removeEventListener('pointerdown', press, true); b.setAttribute('aria-expanded', 'false'); };
+  return true;
+}
+if (window.lumaShell?.onPlaces) {
+  const b = $('.navbtn[data-view="server"]');
+  b.dataset.places = ''; // the app's own switch steps back while this button shows (style.css)
+  window.lumaShell.onPlaces((p) => {
+    SV.places = p; b.classList.toggle('far', p.server && p.place === 'server'); // on the VPS the icon says so, whatever view is open
+    b.setAttribute('aria-description', b.classList.contains('far') ? 'This is the Luma on the VPS' : '');
+    if (S.server) svBadge();
+  });
 }
 
 async function svDo(path, body, method = 'POST') {
@@ -67,19 +108,19 @@ function renderServer() {
 // What a phone's keyboard lacks (shown on a touch screen only): the label, what it sends, its name when the label is a sign
 const SV_KEYS = [['Ctrl+X', '\\u0018'], ['Ctrl+C', '\\u0003'], ['Esc', '\\u001b'], ['Tab', '\\t'], ['←', '\\u001b[D', 'Left'], ['↑', '\\u001b[A', 'Up'], ['↓', '\\u001b[B', 'Down'], ['→', '\\u001b[C', 'Right']];
 function svClick(ev) {
-  const b = ev.target.closest('[data-sv], [data-tab], [data-host], [data-key]'); if (!b) return;
+  const b = ev.target.closest('[data-sv], [data-tab], [data-key]'); if (!b) return;
   if (b.dataset.key) { SV.xt?.input(JSON.parse(`"${b.dataset.key}"`)); SV.xt?.focus(); return; }
-  if (b.dataset.host) { SV.shut = false; busy(b, true); svDo('', { host: b.dataset.host }, 'PUT').then(() => { busy(b, false); svWatch(true); }); return; }
   if (b.dataset.tab) { SV.tab = b.dataset.tab; paintServer(); if (SV.tab === 'log') svLog(); else { svFit(); SV.xt?.focus(); } return; }
   const k = b.dataset.sv;
   if (k === 'clear') svDo('/clear');
+  else if (k === 'pick') setGo('server');
   else if (k === 'open') { SV.shut = false; svStart(); }
   else if (k === 'shut') { SV.shut = true; svDo('/term/close'); }
   else if (k === 'more') {
     const r = b.getBoundingClientRect();
     ctxMenu(r.right - 230, r.bottom + 4, [
       { icon: 'restart', label: 'Check now', run: () => svWatch(true) },
-      ...(S.server.local ? [] : ['-', { icon: 'x', label: 'Choose another server', run: () => svDo('', { host: '' }, 'PUT') }]),
+      ...(S.server.local ? [] : ['-', { icon: 'sliders', label: 'Choose another server', run: () => setGo('server') }]),
     ], b);
   }
 }
@@ -105,7 +146,7 @@ function paintServer() {
   const set = (sel, h) => { const x = $(sel, el); if (x._h !== h) x.innerHTML = x._h = h; return x; };
   const v = s.sample, on = s.phase === 'up', none = !s.host;
   for (const x of ['.sv-head', '.sv-nums', '.sv-bar', '.sv-stage']) $(x, el).hidden = none;
-  set('.sv-none', none ? `${ico('server')}<b>${s.hosts.length ? 'Which server?' : 'No server found'}</b><p>${s.hosts.length ? 'These come from the SSH config on this computer. Luma signs in with the key you already use.' : 'Luma reads the servers from the SSH config on this computer.'}</p><div class="sv-hosts">${s.hosts.map((h) => `<button class="btn" type="button" data-host="${esc(h)}">${esc(h)}</button>`).join('')}</div>` : '').hidden = !none;
+  set('.sv-none', none ? `${ico('server')}<b>No server picked</b><p>Pick one in Settings, under Your server.</p><button class="btn" type="button" data-sv="pick">Open Settings</button>` : '').hidden = !none;
   if (none) { $('.sv-alerts', el).hidden = true; return; }
   const WORD = { up: ['ok', 'Running'], connecting: ['wait', 'Connecting'], offline: ['wait', 'This computer is offline'], down: ['err', 'Not answering'], refused: ['err', 'Cannot sign in'] }[s.phase];
   $('.sv-head > i', el).className = WORD[0];

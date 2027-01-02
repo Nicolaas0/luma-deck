@@ -45,7 +45,7 @@
       <button class="navbtn" data-view="crew" data-icon="users" data-key="4"><span class="l">Crew</span></button>
       <button class="navbtn" data-view="machine" data-icon="monitor" data-key="5"><span class="l">On this machine</span><span class="badge" id="badge-machine"></span></button>
       <button class="navbtn" data-view="browser" data-icon="globe" data-key="8" hidden><span class="l">Browser</span><span class="badge hot" id="badge-browser"></span></button>
-      <button class="navbtn" data-view="server" data-icon="server" data-key="9" hidden><span class="l">Server</span><span class="badge hot" id="badge-server"></span></button>
+      <button class="navbtn" data-view="server" data-icon="server" data-key="9" aria-haspopup="menu" hidden><span class="l">Server</span><span class="nb-at" aria-hidden="true">VPS</span><span class="badge hot" id="badge-server"></span></button>
       <button class="navbtn" data-view="settings" data-icon="sliders" data-key="6"><span class="l">Settings</span></button>
       <button class="tb-more" id="mb-more" type="button" data-mb="more" data-icon="dots" aria-haspopup="dialog"><span class="l">More</span><span class="badge"></span></button><!-- a phone only, as everything mb- (ui/js/mobile.js) -->
     </nav>
@@ -188,6 +188,7 @@
     <div class="tb-usage" id="tb-usage" hidden></div>
     <div id="conn" class="conn wait" role="status"><span class="dot"></span><span class="t"></span></div>
     <div class="sb-run" id="sb-run" hidden></div>
+    <div class="sb-box" id="sb-sync" role="status" hidden></div>
   </div>
   <div class="sb-side end">
     <button class="tb-ug tb-up" id="tb-update" type="button" hidden></button>
@@ -221,6 +222,7 @@
 <script src="/js/download.js"></script>
 <script src="/js/term.js"></script>
 <script src="/js/sync.js"></script>
+<script src="/js/sync-auto.js"></script>
 <script src="/js/viewer.js"></script>
 <script src="/js/pageview.js"></script>
 <script src="/js/api.js"></script>
@@ -229,6 +231,7 @@
 <script src="/js/connect.js"></script>
 <script src="/js/mobile.js"></script>
 <script src="/js/nav.js"></script>
+<script src="/js/far-sessions.js"></script>
 <script src="/js/sessions.js"></script>
 <script src="/js/session-detail.js"></script>
 <script src="/js/transcript.js"></script>

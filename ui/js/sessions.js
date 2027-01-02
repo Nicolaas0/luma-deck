@@ -108,11 +108,11 @@ function compactRowHtml(s, tone, unseen = false, look = null) {
   const say = tone === 'live' ? (chat ? 'answering' : `working ${ago(bornAt(s) || Date.now()).replace(' ago', '')}`)
     : tone === 'wait' ? (own === 'wait' ? STATUS_LABEL[s.status] : 'needs you')
     : tone === 'err' ? STATUS_LABEL[s.status] || s.status : '';
-  const tip = (look?.tip || '') + [s.code ? `S-${s.code}` : '', chat ? 'Tanya with Luma' : '', STATUS_LABEL[s.status] || s.status, p?.name, modelName(model), chat ? '' : whoName(s), s.activity].filter(Boolean).join(' · ');
+  const tip = (look?.tip || '') + [s.far ? 'On the VPS' : '', s.code ? `S-${s.code}` : '', chat ? 'Tanya with Luma' : '', s.far && s.status === 'unknown' ? '' : STATUS_LABEL[s.status] || s.status, p?.name || s.projectName, modelName(model), chat ? '' : whoName(s), s.activity].filter(Boolean).join(' · ');
   return `<button class="row crow t-${tone}${chat ? ' chat' : ''} ${fresh('s:' + s.id)} ${S.sel.session === s.id ? 'sel' : ''}${unseen ? ' unseen' : ''}${look?.cls ? ' ' + look.cls : ''}" data-id="${s.id}" title="${esc(tip)}">
         ${look ? look.node : `<span class="lw"><i class="ring"></i>${logo}${badge}</span>`}
         <span class="ct">${chat ? `<i class="tq" aria-label="Tanya">${ico('message')}</i>` : ''}${esc(look?.title || s.title)}</span>
-        <span class="cm">${unseen ? newMark(tone) : ''}${mark}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(s.updatedAt)}</span>`}</span>
+        <span class="cm">${unseen ? newMark(tone) : ''}${s.far ? '<span class="fv">VPS</span>' : ''}${mark}${say ? `<span class="cst">${esc(say)}</span>` : `<span class="tm">${whenShort(s.updatedAt)}</span>`}</span>
       </button>`;
 }
 // The sub-session chevron on a compact branch: a sibling of the row (a button cannot hold a button), with a dot for who needs you or works.
@@ -193,7 +193,8 @@ function treeState(root, kids) {
   const all = [root, ...descendants(root.id, kids)];
   const tones = all.map((x) => STATUS_TONE[x.status]);
   const live = tones.includes('live');
-  const unseen = !live && SETTLED.includes(root.status) && (root.updatedAt || 0) > seenAt(root.id);
+  const unseen = !live && !root.far && SETTLED.includes(root.status) && // one on the server is opened, and so checked, there
+    (root.updatedAt || 0) > seenAt(root.id);
   const check = !live && (tones.includes('wait') || unseen);
   // needs you (the chat list's top pin): waits for your answer, review or permission. A failed session is not a task (20 Dec 2026), it stays in its day.
   // A chat (Mode Tanya) never needs you: it has no inbox, it just waits for your next message.
@@ -270,7 +271,7 @@ function renderSearch(list, pool, pf, kids) {
   const hits = sessionMatches(S.sessionQ, pool), q = S.sessionQ.trim();
   let html;
   if (!hits.length) {
-    const elsewhere = pf ? sessionMatches(S.sessionQ, S.sessions).length : 0;
+    const elsewhere = pf ? sessionMatches(S.sessionQ, [...S.sessions, ...S.far.list]).length : 0;
     html = `<div class="empty">${ico('search')}<div class="t-title">No session matches "${esc(q)}"</div><p>${elsewhere ? `${elsewhere} in other projects.` : 'Try the code (S-12), the start of the id, or a word from the title.'}</p>${elsewhere ? '<button class="btn sm quiet" type="button" id="sl-all-projects">Search all projects</button>' : ''}</div>`;
   } else {
     const shown = hits.slice(0, SEARCH_CAP);
@@ -290,7 +291,7 @@ function renderSessions() {
   const list = $('#session-list');
   markSeen();
   paintSessionProject(); // the project picker in the head (ui/projects.js); never repainted while open
-  const { roots: allRoots, kids } = S.sessionQ.trim() ? sessionTree() : planTree(sessionTree()); // a search is flat: no groups
+  const { roots: allRoots, kids } = withFar(S.sessionQ.trim() ? sessionTree() : planTree(sessionTree())); // a search is flat: no groups
   // One project picked: only its trees; the open session's tree always stays. The nav badges and the home stay global.
   const pf = !S.projectsOff && S.sessionProject !== 'all' ? projById(S.sessionProject) : null;
   let openRoot = S.sessions.find((x) => x.id === S.sel.session);
@@ -306,7 +307,7 @@ function renderSessions() {
   const unseen = counted.filter((x) => x.st.unseen).flatMap((x) => (x.r.planGroup ? kids[x.r.id].filter((s) => x.r.tops.has(s.id) && treeState(s, kids).unseen) : [x.r])).map((s) => s.id);
   paintSessionBar(count('live'), unseen);
   if (S.sessionQ.trim()) {
-    const pool = pf ? allRoots.filter((r) => r.projectId === pf.id).flatMap((r) => [r, ...descendants(r.id, kids)]) : S.sessions;
+    const pool = pf ? allRoots.filter((r) => r.projectId === pf.id).flatMap((r) => [r, ...descendants(r.id, kids)]) : [...S.sessions, ...S.far.list];
     renderSearch(list, pool, pf, kids);
     renderSessionDetail();
     return;
@@ -346,7 +347,7 @@ function renderSessions() {
     // A day shows its first DAY_CAP sessions; "Show N more" opens the rest. The open session, and
     // anything working or waiting for you, is never hidden behind it.
     const quiet = inWin.length ? '' : `<p class="hist-none">Nothing in the last ${HIST_DAYS} days.</p>`;
-    const frame = quiet + pinHtml + groups.map((g) => {
+    const frame = farNote() + quiet + pinHtml + groups.map((g) => {
       const open = S.dayMore.has(g.label);
       const keep = g.items.filter((x, i) => i < (S.dense ? DAY_CAP_DENSE : DAY_CAP) || must(x));
       const hidden = g.items.length - keep.length;
@@ -389,7 +390,7 @@ function renderSessions() {
 // The clicks on the cards (and a branch's sub-session toggle) inside root; root may be a card itself
 function wireSessionCards(root) {
   const all = (sel) => [...(root.matches(sel) ? [root] : []), ...$$(sel, root)];
-  all('.row[data-id]').forEach((c) => c.onclick = () => { S.keepOpen = c.dataset.id; selectSession(c.dataset.id); });
+  all('.row[data-id]').forEach((c) => c.onclick = () => { if (c.dataset.id.startsWith(FAR_ID)) return farOpen(c.dataset.id); S.keepOpen = c.dataset.id; selectSession(c.dataset.id); });
   all('[data-toggle]').forEach((t) => t.onclick = () => toggleBranch(t.dataset.toggle));
 }
 $('#session-live').onclick = () => {

@@ -1,14 +1,18 @@
 // What the page gets from the desktop app: a flag that it runs in the app window (so it draws its own title bar), a way to tell
 // the window its theme (so the window buttons match), the logo picked in Settings (window, tray and shortcut icons follow it), the
 // Restart button's app level (relaunch the window after a change in electron/) and the address of the Luma on the owner's server.
-// Below that: the Laptop | VPS switch in the title bar, drawn from here so it does not depend on the version of the page.
+// Below that: which of the two Lumas this is, for the server's menu in the page (onPlaces, goPlace; ui/js/server.js) and for a session of the
+// server in the list (goSession; ui/js/far-sessions.js), and a Laptop | VPS
+// switch in the title bar for where that menu is not: a server with an older version, setup, offline.html.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const arg = (name) => (process.argv.find((a) => a.startsWith(`--luma-${name}=`)) || '').split('=')[1] || '';
 const HERE = arg('place'); // 'laptop' or 'server': which Luma this window shows
 
+let last = null, told = null; // what main said last, and the page's menu that wants to know
 contextBridge.exposeInMainWorld('lumaShell', {
   app: true,
+  ...(HERE ? { onPlaces: (fn) => { told = fn; if (last) fn(last); }, goPlace: (k) => ipcRenderer.send('luma:go', String(k)), goSession: (id) => ipcRenderer.send('luma:go', 'server', String(id)) } : {}),
   setTheme: (theme, color, symbolColor) => { ipcRenderer.send('luma:theme', theme === 'dark' ? 'dark' : 'light', color, symbolColor); sendLook(); }, // color / symbolColor: the bar and its window-button symbols as #rrggbb
   setLogo: (id) => ipcRenderer.send('luma:logo', String(id)), // a logo id from S.settings.logo; main checks it against its list
   showWindow: () => ipcRenderer.send('luma:show'), // a clicked notification brings the (maybe hidden, maybe minimised) window forward
@@ -46,7 +50,7 @@ function paint(p) {
   const bar = document.querySelector('.titlebar'); if (!bar) return;
   if (!p.server) { box?.remove(); box = null; return; }
   if (!box) {
-    box = document.createElement('div'); box.className = 'lp-switch'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Which Luma');
+    box = document.createElement('div'); box.className = 'lp-switch'; box.dataset.here = HERE; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Which Luma');
     for (const k of Object.keys(NAMES)) {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.place = k;
       b.addEventListener('click', () => { if (b.getAttribute('aria-pressed') !== 'true') ipcRenderer.send('luma:go', k); });
@@ -63,7 +67,7 @@ function paint(p) {
   }
 }
 if (HERE) {
-  ipcRenderer.on('luma:places', (ev, p) => paint(p));
+  ipcRenderer.on('luma:places', (ev, p) => { last = p; paint(p); told?.(p); });
   addEventListener('DOMContentLoaded', () => {
     if (!document.querySelector('.titlebar')) return; // a file opened in a window of its own
     webFrame.insertCSS(CSS);

@@ -13,7 +13,7 @@ A desktop app that runs Claude and Gemini agents on your own computer.
 
 <a href="https://github.com/Nicolaas0/luma-deck/releases/latest"><img src="docs/images/download.svg" alt="Download for Windows" height="48"></a>
 
-[Install](#install) &nbsp;·&nbsp; [First steps](#first-steps) &nbsp;·&nbsp; [Full guide](docs/GUIDE.md)
+[Install](#install) &nbsp;·&nbsp; [First steps](#first-steps) &nbsp;·&nbsp; [On a server](docs/SERVER.md) &nbsp;·&nbsp; [Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -120,6 +120,12 @@ Ten themes, a logo and accent to pick, sounds, what has to ask first, and a Disc
 
 <sub>The film and the pictures show the real app with an invented project.</sub>
 
+## Keep it working when your computer is off
+
+*Optional, beta.* Put Luma on a Linux server of your own and agents carry on there. You review and approve from your phone, and **Sync all** brings the projects on both sides together. Only your own devices can open it, through Tailscale.
+
+It takes a server and a handful of terminal commands: [Luma on your own server](docs/SERVER.md). No server? You miss nothing, everything above works on one computer.
+
 ## Install
 
 You need:
@@ -172,7 +178,7 @@ npm run app
 
 - **Agents can change files and run commands without asking.** Turn on what should ask first in **Settings > Permissions**, and keep your work in Git.
 - **You pay for the usage** through your own Claude or Google account.
-- **Your data stays in the `data` folder** next to the app, and the app only answers this computer unless you share a page yourself. Prompts and the files an agent reads do go to Claude or Gemini.
+- **Your data stays in the `data` folder** next to the app, and the app only answers this computer unless you share a page or [open it from your own devices](docs/SERVER.md) yourself. Prompts and the files an agent reads do go to Claude or Gemini.
 - Luma is a personal project, not a product of Anthropic or Google.
 
 ## If something goes wrong
@@ -195,3 +201,5 @@ This works for the zip and for a Git clone on `main`, without signing in to GitH
 ## More
 
 [**Full guide**](docs/GUIDE.md): every feature, the settings, how the server is protected and where the code is.
+
+[**Luma on your own server**](docs/SERVER.md): optional, for work that goes on while your computer is off.

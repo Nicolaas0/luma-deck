@@ -320,6 +320,11 @@ h3 { font-size: 12px; line-height: 1.5; font-weight: 550; letter-spacing: .96px;
 .navbtn:active { background: var(--stage-soft); }
 .navbtn.active { background: transparent; color: var(--stage-text); }
 .navbtn:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus); }
+/* Server holds a menu (ui/js/server.js). In the app's window on the VPS it carries that name, in every view. */
+.navbtn[aria-expanded="true"]:not(.active) { background: var(--stage-hover); color: var(--stage-text); }
+.navbtn[aria-expanded="true"] .nb-tip { display: none; }
+.nb-at, .navbtn.far .l { display: none; } .navbtn.far .nb-at { display: inline; padding-right: 2px; color: var(--stage-text); }
+html:not(.ob-on, .ob-wait) :is(.titlebar:has(.navbtn[data-places]:not([hidden])) .lp-switch, body:has(> .boot:not(.out)) .titlebar:has([data-places]) .lp-switch[data-here="laptop"]) { display: none; } /* setup has no views */
 /* news is a small dot at the icon's corner, in the colours of the session list: amber waits for you, blue is at work. How many is in the tooltip */
 .navbtn .badge { position: absolute; top: 4px; left: 24px; width: 6px; min-width: 0; height: 6px; border-radius: 50%; background: var(--nb-run); font-size: 0; pointer-events: none; }
 .navbtn .badge.hot { padding: 0; background: var(--nb-wait); font-size: 0; }
@@ -368,6 +373,7 @@ h3 { font-size: 12px; line-height: 1.5; font-weight: 550; letter-spacing: .96px;
 .sb-run:hover .sb-it, button.sb-it:hover { background: var(--stage-soft); color: var(--stage-text); }
 button.sb-it:active { background: var(--stage-hair); }
 button.sb-it:focus-visible { outline: none; background: var(--stage-soft); color: var(--stage-text); box-shadow: inset 0 -2px 0 var(--focus); }
+.sb-st { max-width: 260px; overflow: hidden; text-overflow: ellipsis; } .sb-ask svg { color: var(--stage-warn); } .sb-bad svg { color: var(--stage-err); } .sb-it:is(.sb-ask, .sb-bad) { color: var(--stage-text); } /* auto sync (ui/js/sync-auto.js) */
 .sb-bar { width: 44px; height: 3px; border-radius: 2px; background: var(--stage-hair); overflow: hidden; }
 .sb-bar i { display: block; height: 100%; background: var(--stage-text-3); } .sb-bar i.t-warn { background: var(--stage-warn); } .sb-bar i.t-err { background: var(--stage-err); }
 /* the padding bridges the gap to the bar, so the mouse can go up into the list */
@@ -497,6 +503,8 @@ button.sb-it:focus-visible { outline: none; background: var(--stage-soft); color
 .crow .unew svg { width: 13px; height: 13px; stroke-width: 2; }
 .crow.unseen .tm { color: var(--text-2); }
 .crow .pvm { display: block; flex: none; width: 12px; height: 12px; }
+.crow .fv { font-size: 11px; font-weight: 500; color: var(--text-3); } /* a session of the Luma on the server (ui/js/far-sessions.js) */
+.hist-none.far-note { margin: 8px 12px 4px; }
 .crow .cst { font-size: 11px; font-weight: 450; color: var(--tc); }
 #session-list .dgroup > :is(.row.crow, .branch.dense)::after { display: none; } /* a chat list: no lines between rows */
 .node > .row.crow { padding-right: 38px; }
@@ -2243,6 +2251,9 @@ button.hm-fact:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .cm-i:hover:not(:disabled), .cm-i:focus-visible { background: var(--well); outline: none; }
 .cm-i:disabled { color: var(--text-4); cursor: default; }
 .cm-i:disabled svg { color: var(--ref-folder); }
+.cm-i[aria-checked="true"] > svg:last-child { margin-left: auto; color: var(--text); }
+.cm-k.new { color: var(--text-2); } .cm-k.new::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.sv-menu { min-width: 232px; }
 .cm-sep { height: 1px; margin: 4px 6px; background: var(--hairline); }
 
 /* the Explorer behind the Folder button (ui/explorer.js): it takes the place of the list column on the left. The
@@ -4883,7 +4894,7 @@ label.mx-search.st-q:not(.opt) { width: auto; margin: 16px 0 12px; }
 .st-p { padding: 32px 0 56px; }
 .st-p > header h2 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; }
 .st-p > header p { margin: 4px 0 0; font-size: 13.5px; line-height: 20px; color: var(--text-3); }
-.st-p > .st-body { margin-top: 12px; } :is(#set-p-chrome, #set-p-discord, #set-p-mcp, #set-p-ask) > .st-body { margin-top: 24px; }
+.st-p > .st-body { margin-top: 12px; } :is(#set-p-chrome, #set-p-server, #set-p-discord, #set-p-mcp, #set-p-ask) > .st-body { margin-top: 24px; }
 .set .set-row { gap: 24px; padding: 20px 0; }
 .set .set-row.stack, .set .set-row.theme-row { gap: 16px; }
 .set .sr-l b { font-size: 14px; line-height: 20px; font-weight: 500; }
@@ -5046,6 +5057,7 @@ label.mx-search.st-q:not(.opt) { width: auto; margin: 16px 0 12px; }
 .st-steps > li { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 0 0 32px 48px; counter-increment: st; }
 .st-steps > li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--well); color: var(--text); font-size: 13px; line-height: 30px; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; }
 .st-steps > li:not(:last-child)::after { content: ""; position: absolute; left: 14.5px; top: 38px; bottom: 8px; width: 1px; background: var(--hairline-strong); }
+.st-steps a.btn { text-decoration: none; } #set-p-server .sr-l b .pill { margin-left: 8px; }
 .st-steps .sr-l { padding-top: 5px; } .st-steps .sr-r { flex: none; }
 .set .st-steps .path { margin-top: 10px; max-width: 460px; color: var(--text-2); }
 .st-code { width: fit-content; max-width: 100%; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--well); font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere; user-select: all; }
@@ -5318,7 +5330,7 @@ input.lb-type { position: absolute; left: 50%; top: 40%; width: 1px; height: 1px
 .sv-log:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus); }
 .sv-log > div { display: flex; gap: 12px; } .sv-log time { flex: none; color: var(--text-3); } .sv-log span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .sv-over { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--hairline); background: var(--surface); color: var(--text-2); font-size: 13px; }
-.sv-none { margin: auto; } .sv-hosts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; } .sv-hosts .btn { margin: 0; }
+.sv-none { margin: auto; }
 @media (max-width: 900px) {
   .sv-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-num { padding: 8px 16px 10px; } .sv-num:nth-child(odd) { border-left: 0; } .sv-num:nth-child(n + 3) { border-top: 1px solid var(--hairline); } .sv-units { grid-column: 1 / -1; }
 }
@@ -5354,6 +5366,16 @@ dialog.modal.sy { width: min(760px, calc(100vw - 32px)); }
 @media (max-width: 520px) { .sy-head { padding: 16px 16px 12px; } .sy-list { padding: 0 4px 8px; } .sy-in { padding-left: 0; } .sy-r { flex-wrap: wrap; row-gap: 4px; } .sy .sy-t:not(.opt) { flex-basis: calc(100% - 64px); } .sy-more { margin: -4px 0 0 52px; } }
 @media (prefers-reduced-motion: reduce) { .sy-sk { animation: none; } .sy-bar s, .mg-rail button > svg { transition: none; } }
 /* the merge screen: files left, both versions of the open one right. Green stays, red goes, amber is not picked yet */
+/* its second tab, Auto sync (ui/js/sync-auto.js): a switch per project, and the syncs of the last week */
+.sy-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; } .sy .sy-tabs { flex: none; padding: 2px; } .sy-tabs .thumb { top: 2px; }
+.sa-end { flex: none; display: flex; align-items: center; gap: 8px; } .sa-end .btn { margin: 0; } .sa-end .switch { margin: 0 0 0 4px; }
+.sy .switch input[type=checkbox] { display: block; width: 100%; height: 100%; }
+.sa-note { margin: 4px 12px 8px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.sy .sa-h { margin: 24px 12px 4px; color: var(--text); font-size: 13px; font-weight: 600; line-height: 20px; letter-spacing: 0; text-transform: none; }
+.sa-past { margin: 0; padding: 0 12px; list-style: none; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.sa-past li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: 40px; border-top: 1px solid var(--hairline); } .sa-past li:first-child { border-top: 0; }
+.sa-past time, .sa-past em, .sa-past small { color: var(--text-3); font-size: 13px; font-style: normal; } .sa-past span { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; } .sa-past small { margin-left: 8px; } .sa-past .btn { margin: 0 -9px 0 0; }
+@media (max-width: 520px) { .sa-row .sy-r:not(:has(.sa-end > .btn + .btn)) { flex-wrap: nowrap; } .sa-end:has(> .btn + .btn) { margin-left: 36px; } .sa-past li { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 12px; padding: 6px 0; } .sa-past time { grid-column: 1 / -1; } }
 dialog.modal.sy.wide { width: min(1440px, calc(100vw - 32px)); }
 .sy.wide .m-card { height: calc(100vh - 2 * var(--tb-h) - 8px); max-height: none; }
 .sy.wide .sy-list { display: grid; grid-template-columns: 288px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 0; overflow: hidden; border-top: 1px solid var(--hairline); }

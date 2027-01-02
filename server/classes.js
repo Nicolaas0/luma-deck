@@ -381,6 +381,18 @@ export const FILE_RULES = `Files and folders (this wins over any longer habit ab
 - Throwaway scripts and scratch files go in the system temp folder, not in new folders at the top of the project. Delete the ones you no longer need before you hand in.
 - List every important file in the hand-in changes, and every image in visuals.`;
 
+// Reports (1 Jan 2027). Two formats, one standard each, so a report looks the same whichever aura wrote it. The HTML look
+// is added by templates/html/report.cjs: an aura writes the content only and never spends tokens on the style.
+export const REPORT_RULES = `Reports (every report, audit, research or write-up file you make for the owner; this wins over any longer habit above):
+- Two formats, nothing else unless the owner asks: Markdown (.md) or HTML (.html). The owner names one: use that. No format named: .html when the point has to be seen (a process or decision to follow, two versions held against each other, screenshots with findings, several charts), .md for everything else.
+- Both have the same order: title; one line "date · who · status"; the answer in one to three sentences; sections with short noun headings; sources at the end. Real data only, unknowns are written as unknown, in the owner's language. Short sentences; parallel items in a list or a table, numbers in a table.
+- Markdown: # title, ## sections, normal tables, pictures as ![what it shows](relative/path.png) with a one-line caption under it. No HTML tags.
+- HTML: read ${path.join(HTML_TEMPLATE_DIR, 'DESIGN-GUIDE.md')} first, every time. Write the content only (header, lead, sections) to reports/<name>.html, then run: node "${path.join(HTML_TEMPLATE_DIR, 'report.cjs')}" build reports/<name>.html. It adds the house style and refuses what breaks the standard; fix what it names and run it again. Never write your own CSS or script, never copy the style from another report.
+- A report or page that already exists keeps its look and its own way of being updated: edit it in place, do not rebuild it in this style unless the owner asks.
+- Every HTML report shows its point as a drawing, not only as text: a flowchart (figure.flow) for anything that runs in steps, causes, decisions or data going from one place to another, a mind map (figure.mind) for what belongs together. Put the main one right after the lead or the key numbers, and draw again wherever a part explains a process. You write a list, the style draws it. Only what you know goes in: a step or link you assume is marked as such.
+- Comparing two things you can see (design and live, before and after, option 1 and 2): use the guide's comparison, section.compare, with both pictures and numbered findings whose boxes you measured. Comparing in words or numbers: its table.vs.
+- No way to run commands here: write the .md and say so in the hand-in.`;
+
 // Plans (20 Dec 2026, server/plans.js). Every step re-reads the whole conversation, so big work done in one session costs
 // more and more per step. Big work is written as a checklist in plans/ and done one phase per session; Luma reads the
 // file to show the progress and starts the next phase in a new session when the reviewer clicks.
@@ -436,7 +448,6 @@ export function protocolPrompt(cfg, session) {
     '- The reviewer sees a diff of every changed file automatically (the file as it was before your first edit, against the file now), so do not paste code into the summary.',
     '- questions: optional next-step decisions for the reviewer, same rules as above.',
     '- restart: only when the work changed Luma itself and needs a restart to take effect. "page" if only ui/ changed, "server" if server/ changed, "app" if electron/ or package.json changed (the highest that applies). The reviewer gets a Restart button on the hand-in. Leave it out for everything else.',
-    `- HTML output: when the reviewer asks for an HTML page, report or template, start from ${path.join(HTML_TEMPLATE_DIR, 'template.html')} and follow DESIGN-GUIDE.md beside it. The file stays standalone (styles inline).`,
     '',
     'The reviewer answers with one of: approved, changes_requested (with feedback and answers), rejected.',
     '- approved with picked options or feedback (the answer\'s "answers" or "feedback" is not empty): build what they ask for right away, in this session, without waiting for another message, then call submit_for_review again with the result. The one exception is the next phase of a plan, which runs in its own session.',
@@ -447,6 +458,8 @@ export function protocolPrompt(cfg, session) {
     CHECKING_RULES,
     '',
     FILE_RULES,
+    '',
+    REPORT_RULES,
     '',
     PLAN_RULES,
     '',

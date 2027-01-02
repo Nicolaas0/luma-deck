@@ -15,7 +15,9 @@ async function boot() {
   setupNotNeeded();
   if (st.browser) browserArrived(st.browser); // a server from before it sends none: no button
   if (st.sync) syncArrived(st.sync);
+  S.autoSync = st.autoSync || null; // the footer paints it (ui/js/sync-auto.js)
   if (st.server) serverArrived(st.server);
+  if (st.farSessions) farArrived(st.farSessions); // ui/js/far-sessions.js
   renderBadges(); renderSessions(); renderExternal(); initTitlebar(); applyBrand(); // logo + accent from the saved settings (ui/settings.js)
   S.booted = true;
   const want = id && decodeURIComponent(id);
@@ -30,7 +32,7 @@ async function boot() {
   else if (v === 'projects') { if (want && S.projects.find((p) => p.id === want)) { S.sel.project = want; S.sel.pnode = projNodeFromHash(rest); } showView('projects'); } // an unknown folder falls back to Files (pjNodeOk)
   else if (v === 'machine') showView('machine');
   else if (v === 'browser' && st.browser) showView('browser');
-  else if (v === 'server' && st.server?.hosts.length) showView('server');
+  else if (v === 'server' && st.server) { if (!st.server.host) S.setPane = 'server'; showView(st.server.host ? 'server' : 'settings'); } // none picked: where it is picked
   else if (v === 'settings') { S.setPane = want; showView('settings'); } // #settings/<page> (ui/js/settings-view.js)
   else if (pendingReviews().length) { S.sel.review = onPhone() ? null : pendingReviews()[0].id; showView('inbox'); }
   bootDone(); // the view is drawn: its outline goes (ui/js/skeleton.js)

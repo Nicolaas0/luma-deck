@@ -1,6 +1,6 @@
 // ---- boot ------------------------------------------------------------------------------------------------------
 $$('[data-icon]').forEach((b) => b.insertAdjacentHTML('afterbegin', ico(b.dataset.icon)));
-$$('.navbtn').forEach((b) => b.onclick = async () => {
+async function navGo(b) {
   const v = b.dataset.view, k = editorKind(S.view);
   if (onPhone() && v === S.view && mbItem()) return mbBack(); // the tab you are on: out of the item, back to its list (ui/js/mobile.js)
   if (v === 'projects' && S.view === 'projects') { pjOpenGallery(); return; } // Projects again: back to the list (ui/projects.js)
@@ -8,7 +8,8 @@ $$('.navbtn').forEach((b) => b.onclick = async () => {
   if (v !== S.view && !(await leaveEditor(k))) return;
   if (onPhone() && v === 'inbox') S.sel.review = null; // the tab opens the list
   showView(v);
-});
+}
+$$('.navbtn').forEach((b) => b.onclick = () => { if (b.dataset.view !== 'server' || !svMenu(b)) navGo(b); }); // Server holds a menu (ui/js/server.js)
 $('#btn-new-session').onclick = async () => { if (await leaveEditor(editorKind(S.view))) newSession(); };
 $('#btn-new-team').onclick = async () => { if (S.sel.team === 'new' || !(await leaveEditor('team'))) return; S.teamDirty = false; S.sel.team = 'new'; renderTeams(); };
 $('#btn-new-crew').onclick = async () => { if (!(await leaveEditor('crew'))) return; S.crewDirty = false; S.newClassId = null; S.crewDraft = null; S.sel.crew = 'new'; renderCrew(); };
@@ -30,7 +31,7 @@ new ResizeObserver(navMark).observe($('.tb-nav')); // the font has loaded, or se
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || setupShowing()) return; // the views are off during setup
   const b = $(`.navbtn[data-key="${e.key}"]`);
-  if (b) { e.preventDefault(); b.click(); }
+  if (b) { e.preventDefault(); navGo(b); }
 });
 // Arrow keys on a focused parent row open and close its sub-sessions, as in a tree view.
 $('#session-list').addEventListener('keydown', (e) => {

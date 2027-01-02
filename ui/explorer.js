@@ -91,7 +91,7 @@ function xpItems({ p, dir, tray, onTag, enter, browse }) {
 }
 
 // ---- a small context menu --------------------------------------------------------------------------------
-// items: [{ icon, label, hint?, disabled?, run }] or '-' for a line. It sits inside an open modal when there is
+// items: [{ icon, label, hint?, dot?, on?, disabled?, run }] or '-' for a line. on: true or false for one of a set, true has the tick; dot: the hint is news. It sits inside an open modal when there is
 // one (a modal is in the top layer, so a menu outside it would be hidden behind), else in the body.
 let xpMenuEl = null;
 function closeCtxMenu(refocus = true) {
@@ -106,7 +106,7 @@ function ctxMenu(x, y, items, back = null) {
   const m = document.createElement('div');
   m.className = 'ctxmenu'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map((it, i) => (it === '-' ? '<div class="cm-sep" role="separator"></div>'
-    : `<button type="button" role="menuitem" class="cm-i" data-i="${i}"${it.disabled ? ' disabled' : ''}>${ico(it.icon)}<span>${esc(it.label)}</span>${it.hint ? `<span class="cm-k">${esc(it.hint)}</span>` : ''}</button>`)).join('');
+    : `<button type="button" role="${it.on === undefined ? 'menuitem' : `menuitemradio" aria-checked="${it.on}`}" class="cm-i" data-i="${i}"${it.disabled ? ' disabled' : ''}>${ico(it.icon)}<span>${esc(it.label)}</span>${it.hint ? `<span class="cm-k${it.dot ? ' new' : ''}">${esc(it.hint)}</span>` : ''}${it.on ? ico('check') : ''}</button>`)).join('');
   host.appendChild(m);
   m._back = back;
   // place it at the pointer, kept on screen; corrected for a containing block that is not the viewport

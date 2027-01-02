@@ -650,7 +650,8 @@ export class SessionManager {
     this.runners = new Map(); // session id -> runner
     this.pending = new Map(); // review id -> resolve
     this.refsDir = path.join(store.dir, 'refs'); // <session id>/<tag>-<name>
-    this.queue = []; // sessions waiting for a free slot, oldest first: { session, cfg, first, opts }
+    this.queue = []; // sessions waiting for a free slot, oldest first: { session, cfg, first, opts, held }
+    this.beforeStart = null; // (session) => a promise a new session waits for, or null: what is new on the server (server/sync-auto.js)
     this._pumping = false;
     this.closing = false; // set by shutdown
     store.on('session', () => { this.pump(); this.checkWaitsSoon(); });
@@ -690,14 +691,15 @@ export class SessionManager {
     try {
       const max = this.maxActive();
       while (this.queue.length && (!max || this.activeCount() < max)) {
-        const e = this.queue.shift();
+        const i = this.queue.findIndex((x) => !x.held); if (i < 0) break;
+        const [e] = this.queue.splice(i, 1);
         const session = this.store.getSession(e.session.id);
         if (!session) continue;
         this.store.updateSession(session.id, { queued: false });
         this.launch(session, e.cfg, e.first, e.opts);
       }
       const max2 = this.maxActive();
-      this.queue.forEach((e, i) => {
+      this.queue.filter((e) => !e.held).forEach((e, i) => {
         const activity = `Queued: ${i} ahead, ${max2} session${max2 === 1 ? '' : 's'} work at a time`;
         if (this.store.getSession(e.session.id)?.activity !== activity) this.store.updateSession(e.session.id, { queued: true, status: 'starting', activity });
       });
@@ -937,7 +939,13 @@ export class SessionManager {
       this.launch(session, cfg, first, opts);
       return;
     }
-    this.queue.push({ session, cfg, first, opts });
+    const e = { session, cfg, first, opts, held: false }, wait = !opts.resume && this.beforeStart?.(session);
+    this.queue.push(e);
+    if (wait) {
+      e.held = true;
+      this.store.updateSession(session.id, { queued: true, activity: 'Getting what is new on your server' });
+      wait.finally(() => { e.held = false; this.pump(); });
+    }
     this.pump();
   }
 

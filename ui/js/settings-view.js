@@ -7,6 +7,7 @@ const SET_PANES = [
   { id: 'notify', icon: 'activity', name: 'Notifications', lead: 'How Luma calls you when a session finishes or needs you.' },
   { id: 'providers', icon: 'bot', name: 'Providers', lead: '' },
   { id: 'chrome', icon: 'globe', name: 'Chrome extension', lead: 'Send a screenshot or a page scan from Chrome straight to a session.' },
+  { id: 'server', icon: 'server', name: 'Your server', lead: 'Optional, beta. Run Luma on a Linux server of your own: agents keep working while this computer is off, and you review from your phone.' },
   { id: 'discord', icon: 'user', name: 'Discord', lead: 'Show on your Discord profile that Luma is working. You pick what others can read.' },
   { id: 'mcp', icon: 'package', name: 'MCP servers', lead: 'The tools your sessions can use, from your Claude Code settings and claude.ai connectors.' },
   { id: 'ask', icon: 'lock', name: 'Permissions', lead: 'What has to wait for your yes in the inbox. The rest runs without stopping.' },
@@ -26,6 +27,8 @@ const SET_FIND = [
   ['providers', '#set-pill', 'Usage in the status bar', 'plan limit quota percent footer kuota'],
   ['chrome', '#ext-folder', 'Extension folder', 'load unpacked install browser'],
   ['chrome', '#ext-key', 'Pairing code', 'connect key browser kode'],
+  ['server', '#srv-guide', 'Put Luma on a server', 'vps remote linux tailscale phone hp guide always on laptop off'],
+  ['server', '#srv-list', 'Pick a server', 'vps ssh host terminal monitor cpu sync'],
   ['discord', '#dc-on', 'Show Luma on Discord', 'rich presence activity status profile game aktivitas profil'],
   ['discord', '#dc-id', 'Application ID', 'discord developer portal client id'],
   ['mcp', '.mcp-list', 'MCP servers', 'connector tools logo ask first figma docs'],
@@ -375,6 +378,47 @@ function wireChrome(box) {
   };
 }
 
+// ---- Your server: how to put Luma on one, and which one this computer uses (ui/js/server.js, docs/SERVER.md)
+const SRV_GUIDE = 'https://github.com/Nicolaas0/luma-deck/blob/main/docs/SERVER.md';
+// [tone, word, what to know about it]
+function srvState() {
+  const s = S.server;
+  if (s.phase === 'up') return ['ok', 'Running', s.about?.luma ? 'Luma runs on it.' : 'Luma was not found on it, or Tailscale does not open it yet. Numbers, alerts and the terminal work.'];
+  if (s.phase === 'offline') return ['off', 'Offline', 'This computer has no internet.'];
+  if (s.phase === 'connecting') return ['wait', 'Connecting', ''];
+  return s.phase === 'refused' ? ['err', 'Cannot sign in', s.error] : ['err', 'Not answering', s.error];
+}
+function serverHtml() {
+  const s = S.server;
+  if (!s) return '<p class="set-note">There is no Server page in this Luma.</p>';
+  if (s.local) return `<div class="set-row"><div class="sr-l"><b>This Luma runs on your server</b><small>Its numbers, log and terminal are on the Server page.</small></div><div class="sr-r"><button type="button" class="btn" data-srv="open">Open Server</button></div></div>`;
+  const row = (h) => {
+    if (h !== s.host) return `<div class="set-row"><div class="sr-l"><b>${esc(h)}</b></div><div class="sr-r"><button type="button" class="btn" data-srv-host="${esc(h)}" aria-label="Use ${esc(h)}">Use this server</button></div></div>`;
+    const [tone, word, say] = srvState();
+    return `<div class="set-row"><div class="sr-l"><b>${esc(h)} <span class="pill ${tone}"><span class="dot"></span>${word}</span></b>${say ? `<small>${esc(say)}</small>` : ''}</div><div class="sr-r"><button type="button" class="btn quiet" data-srv-host="" aria-label="Stop using ${esc(h)}">Stop using</button><button type="button" class="btn" data-srv="open">Open Server</button></div></div>`;
+  };
+  return `<ol class="st-steps">
+      <li><div class="sr-l"><b>Put Luma on the server</b><small>You need a Linux server, its login and a free Tailscale account. The guide has every command. Only want to watch a server? Skip this step.</small></div>
+        <div class="sr-r"><a class="btn" id="srv-guide" href="${SRV_GUIDE}" target="_blank" rel="noopener noreferrer">${ico('external')}Open the guide</a></div></li>
+      <li><div class="sr-l"><b>Let this computer in</b><small>Add the server to the SSH config on this computer, then connect once from a terminal. Luma uses that key and never asks for a password.</small><span class="path"><bdi>~/.ssh/config</bdi></span></div></li>
+      <li id="srv-list"><div class="sr-l"><b>Pick it here</b><small>A server icon then appears in the top bar. Its menu opens the numbers, alerts and a terminal; with Luma on it also Sync all and, in the desktop app, Laptop or VPS.</small></div>
+        <div class="sr-r"><button type="button" class="btn quiet" data-srv="look">${ico('restart')}Look again</button></div></li>
+    </ol>
+    ${s.hosts.map(row).join('') || '<p class="set-note">No server in the SSH config yet.</p>'}`;
+}
+function wireServer(box) {
+  box.onclick = async (ev) => {
+    const b = ev.target.closest('button[data-srv], button[data-srv-host]'); if (!b) return;
+    if (b.dataset.srv === 'open') return showView('server');
+    const look = b.dataset.srv === 'look', host = look ? S.server.host : b.dataset.srvHost;
+    if (!look) SV.shut = false; // the terminal of another server opens by itself
+    busy(b, true);
+    await svDo('', { host }, 'PUT');
+    if (b.isConnected) busy(b, false);
+    if (look) toast(S.server.hosts.length ? `${S.server.hosts.length} server${S.server.hosts.length === 1 ? '' : 's'} in the SSH config.` : 'No server in the SSH config yet.');
+  };
+}
+
 // ---- Discord: the profile as others see it, and a switch for each thing on it (server/discord.js)
 const DC_DEFAULTS = { on: false, appId: '', running: true, waiting: false, time: true, project: false, title: false, idle: false }; // DEFAULTS in server/discord.js
 const dcCfg = () => ({ ...DC_DEFAULTS, ...S.settings?.discord });
@@ -496,7 +540,7 @@ function wireAsk(box) {
 }
 
 // ---- the page
-const SET_DRAW = { look: [lookHtml, wireLook], work: [workHtml, wireWork], notify: [notifyHtml, wireNotify], providers: [providersHtml, wireProviders], chrome: [chromeHtml, wireChrome], discord: [discordHtml, wireDiscord], mcp: [mcpHtml, wireMcp], ask: [askHtml, wireAsk] };
+const SET_DRAW = { look: [lookHtml, wireLook], work: [workHtml, wireWork], notify: [notifyHtml, wireNotify], providers: [providersHtml, wireProviders], chrome: [chromeHtml, wireChrome], server: [serverHtml, wireServer], discord: [discordHtml, wireDiscord], mcp: [mcpHtml, wireMcp], ask: [askHtml, wireAsk] };
 const setPane = () => (SET_PANES.some((p) => p.id === S.setPane) ? S.setPane : 'look');
 // what a page is set to, for the menu: [words, tone]
 function setSays(id) {
@@ -505,6 +549,7 @@ function setSays(id) {
   if (id === 'notify') return [soundIs().name];
   if (id === 'providers') { const on = [obClaudeOn() && 'Claude', S.gemini?.connected && 'Antigravity'].filter(Boolean); return on.length ? [on.join(', ')] : S.claude && !S.claude.checked ? ['Checking'] : ['None connected', 'err']; }
   if (id === 'chrome') return ['Screenshots and scans'];
+  if (id === 'server') { const s = S.server; if (!s?.host) return ['Optional']; if (s.local) return ['Runs here']; const [tone, word] = srvState(); return [`${s.host}, ${word.toLowerCase()}`, tone === 'err' ? 'err' : '']; }
   if (id === 'discord') { const [tone, word] = dcState(); return [word, tone === 'err' ? 'err' : '']; }
   if (id === 'mcp') { const all = S.mcp?.servers || [], bad = all.filter((s) => s.status === 'failed' || s.status === 'needs-auth').length, n = all.filter((s) => s.status === 'connected').length; return bad ? [`${bad} need${bad === 1 ? 's' : ''} a look`, 'err'] : [n ? `${n} connected` : 'None yet']; }
   const n = askOn().length, m = (S.mcp?.servers || []).filter((s) => s.askFirst && s.status !== 'gone').length;
