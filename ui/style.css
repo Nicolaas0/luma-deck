@@ -1127,6 +1127,10 @@ a.sf-row:hover { background: var(--hover); }
 .pl-wait { color: var(--text-4); }
 .pl-fin { color: var(--ok); font-weight: 500; }
 .pl-fin svg { width: 14px; height: 14px; }
+/* what runs and what can start (phases side by side): a row in a card, a stack in the sidebar */
+.pl-go { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.pl-card.side .pl-go { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; }
+.pl-touch { margin: 0; padding: 2px 14px 4px; color: var(--text-4); font-size: 12px; line-height: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .pl-spin { width: 11px; height: 11px; flex: none; border-radius: 50%; border: 1.5px solid var(--live); border-right-color: transparent; animation: spin .9s linear infinite; }
 button.sd-chip { padding: 0 6px; border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; transition: background var(--t-fast), color var(--t-fast); }
 button.sd-chip:hover, button.sd-chip[aria-controls="sd-longpop"][aria-expanded="true"] { background: var(--well); color: var(--text); }

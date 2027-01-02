@@ -396,6 +396,8 @@ export class GeminiRunner {
       if (this.stopped || this.interrupted) return { outcome: 'cancelled' };
       if (answer.behavior !== 'allow') refused = answer.message;
     }
+    // Two phases of a plan at work at once do not change the same file (server/phase-locks.js).
+    if (!refused && (EDITS.has(tool.name) || toolCall.kind === 'delete')) for (const f of tool.files || []) refused ||= this.manager.locks.take(this.session, f, this.session.cwd);
     if (!refused) {
       if (EDITS.has(tool.name)) this.snapshot(tool.files);
       return pick('allow_once');

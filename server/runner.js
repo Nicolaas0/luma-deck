@@ -20,7 +20,8 @@ import { activeMods, modsBlock, modsLog } from './mods.js';
 import { detectLanguage, languageNote, startLanguage, appendText } from './language.js';
 import { resolveProject, projectCard, projectFileBlock } from './projects.js';
 import { LIVE, SETTLED, short } from './common.js';
-import { parsePlan, planFile } from './plans.js';
+import { parsePlan, phasesToStart, planFile, stillOn, worksPhase } from './plans.js';
+import { PhaseLocks } from './phase-locks.js';
 import { consoleServerFor, waitResult, nextStep } from './console-tools.js';
 import { GeminiRunner } from './gemini-runner.js';
 import { claude } from './claude.js';
@@ -279,12 +280,17 @@ export class SessionRunner {
       strictMcpConfig: true,
       mcpServers: { console: consoleServerFor(this.manager, this), ...this.outside.servers, ...this.browserServer() },
       canUseTool: (toolName, input, opts) => this.manager.permissionRequest(this, toolName, input, opts),
-      // The first Write/Edit of a file keeps a copy of it as it was, for the hand-in diff.
+      // A file that another phase of a plan is changing right now is refused (server/phase-locks.js). Else the first Write/Edit of a
+      // file keeps a copy of it as it was, for the hand-in diff.
       hooks: {
         PreToolUse: [{
           matcher: 'Write|Edit|MultiEdit|NotebookEdit',
           hooks: [async (input) => {
-            try { const ti = input.tool_input || {}; snapshotBefore(this.store.dir, this.id, ti.file_path || ti.notebook_path, input.cwd || session.cwd); } catch {}
+            const ti = input.tool_input || {}, file = ti.file_path || ti.notebook_path, cwd = input.cwd || session.cwd;
+            let taken = '';
+            try { taken = this.manager.locks.take(session, file, cwd); } catch (e) { this.store.serverLog?.(`phase locks: ${e.message}`); }
+            if (taken) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: taken } };
+            try { snapshotBefore(this.store.dir, this.id, file, cwd); } catch {}
             return { continue: true };
           }],
         }],
@@ -649,6 +655,7 @@ export class SessionManager {
     this.gemini = gemini; // this computer's Gemini connection (server/gemini.js)
     this.runners = new Map(); // session id -> runner
     this.pending = new Map(); // review id -> resolve
+    this.locks = new PhaseLocks(store); // phases of plans side by side, never in the same file
     this.refsDir = path.join(store.dir, 'refs'); // <session id>/<tag>-<name>
     this.queue = []; // sessions waiting for a free slot, oldest first: { session, cfg, first, opts, held }
     this.beforeStart = null; // (session) => a promise a new session waits for, or null: what is new on the server (server/sync-auto.js)
@@ -1139,17 +1146,58 @@ export class SessionManager {
     return { delivered: 'new-session', sessionId: made.id, code: made.code };
   }
 
-  // ---- the next phase of a plan (20 Dec 2026, server/plans.js)
-  // The reviewer clicks "Start phase N": a new session of the nakama who worked the plan last, in the plan's folder, whose
-  // brief points at the plan file and carries the last hand-in. Nothing is stopped: the earlier sessions are settled already.
+  // ---- the next phases of a plan (20 Dec 2026, server/plans.js)
+  // The reviewer clicks "Start phase N" or "Start 2 phases together": for each a new session of the nakama who worked the plan
+  // last, in the plan's folder, whose brief points at the plan file and carries the last hand-in. Nothing is stopped.
   // `from`: the session the button sat in, used when the plan names no session that still exists.
-  async startPhase({ dir, file, from }) {
+  // `phases`: the indexes the button showed; none (an older page) means the first that can start. One that cannot start any more, or
+  // that another plan's session is in the way of (server/phase-locks.js), is left out and named in `skipped`.
+  // One click at a time: the second of two quick clicks sees the sessions of the first.
+  startPhases(req) {
+    const run = (this._phaseStart || Promise.resolve()).then(() => this.startPhasesNow(req));
+    this._phaseStart = run.catch(() => {});
+    return run;
+  }
+
+  async startPhasesNow({ dir, file, from, phases }) {
     const f = planFile(dir, file);
-    const plan = parsePlan(fs.readFileSync(f, 'utf8'));
-    const idx = plan.current;
+    const plan = parsePlan(fs.readFileSync(f, 'utf8'), dir);
     if (!plan.phases.length) throw new Error('This plan has no phases yet');
-    if (idx < 0) throw new Error('Every phase of this plan is done');
-    const phase = plan.phases[idx];
+    if (plan.current < 0) throw new Error('Every phase of this plan is done');
+    const live = new Map(); // phase index -> the session working it
+    for (const s of this.store.sessions) if (stillOn(s)) plan.phases.forEach((p, i) => { if (!live.has(i) && worksPhase(s, f, p)) live.set(i, s); });
+    const can = phasesToStart(plan, new Set(live.keys()));
+    const asked = Array.isArray(phases) && phases.length ? [...new Set(phases.map(Number))].filter((i) => plan.phases[i]) : [can[0] ?? plan.current];
+    const picks = [], skipped = [];
+    for (const i of asked) {
+      const why = this.phaseHeld(plan, i, live, picks, can) || this.locks.inTheWay(dir, plan.phases[i].files);
+      if (why) skipped.push({ n: plan.phases[i].n, why }); else picks.push(i);
+    }
+    if (!picks.length) throw new Error(skipped[0]?.why || 'That phase is not in the plan any more');
+    const started = [];
+    for (const i of picks) {
+      try { started.push(await this.startPhase({ f, plan, phase: plan.phases[i], from, beside: [...live.keys(), ...picks.filter((j) => j !== i)].map((j) => plan.phases[j]) })); } catch (e) {
+        if (!started.length) throw e;
+        skipped.push({ n: plan.phases[i].n, why: e.message });
+      }
+    }
+    return { ...started[0], started, skipped };
+  }
+
+  // Why phase `i` cannot start beside what runs (`live`) and what starts with it (`picks`), or ''.
+  phaseHeld(plan, i, live, picks, can) {
+    const p = plan.phases[i], name = (j) => `phase ${plan.phases[j].n}${live.has(j) ? ` (S-${live.get(j).code})` : ''}`;
+    if (live.has(i)) return `Phase ${p.n} is already running in S-${live.get(i).code}`;
+    if (p.status === 'done') return `Phase ${p.n} is done`;
+    if (!picks.length && !live.size && can.includes(i)) return '';
+    const wait = p.needs.find((j) => plan.phases[j].status !== 'done' || live.has(j));
+    if (wait !== undefined) return `Phase ${p.n} can start once ${name(wait)} has finished`;
+    const meet = [...live.keys(), ...picks].find((j) => !p.apart.includes(j));
+    if (meet === undefined) return '';
+    return p.files && plan.phases[meet].files ? `Phase ${p.n} and ${name(meet)} change the same files` : `Phase ${p.n} cannot run beside ${name(meet)}: the plan does not say which files they change`;
+  }
+
+  async startPhase({ f, plan, phase, from, beside }) {
     const same = (s) => s.plan?.file && path.resolve(s.plan.file).toLowerCase() === f.toLowerCase();
     const byCode = new Map(this.store.sessions.map((s) => [s.code, s]));
     // The plan's sessions, oldest first: named in the file, or started for it by this button.
@@ -1157,8 +1205,6 @@ export class SessionManager {
     for (const p of plan.phases) for (const c of p.sessions) if (byCode.has(c)) mine.add(byCode.get(c));
     for (const s of this.store.sessions) if (same(s)) mine.add(s);
     const ordered = [...mine].sort((a, b) => (a.code || 0) - (b.code || 0));
-    const running = ordered.find((s) => LIVE.has(s.status) && (phase.sessions.includes(s.code) || (same(s) && s.plan.phase === phase.n)));
-    if (running) throw new Error(`Phase ${phase.n} is already running in S-${running.code}`);
     const fromS = from && this.store.getSession(from);
     const prev = [...ordered].reverse().find((s) => s.nakamaId && this.store.getNakama(s.nakamaId)) || (fromS?.nakamaId && this.store.getNakama(fromS.nakamaId) ? fromS : null);
     if (!prev) throw new Error('No session of this plan is left to take the work on. Start a session with a brief that names the plan.');
@@ -1167,15 +1213,15 @@ export class SessionManager {
     const cfg = prev.config || {};
     const made = await this.createSession({
       nakamaId: prev.nakamaId, title: short(`${plan.title}: ${phase.name}`, 80), cwd: path.dirname(path.dirname(f)), projectId: prev.projectId,
-      task: phaseBrief(f, plan, phase, last, review),
+      task: phaseBrief(f, plan, phase, last, review, beside),
       model: cfg.model && (isGemini(cfg.model) || MODEL_CHOICES.some((m) => m.id === cfg.model)) ? cfg.model : undefined,
       effort: EFFORTS.includes(cfg.effort) ? cfg.effort : undefined,
       lang: prev.lang || undefined,
     });
-    this.store.updateSession(made.id, { plan: { file: f, phase: phase.n, title: plan.title } });
+    this.store.updateSession(made.id, { plan: { file: f, phase: phase.n, name: phase.name, title: plan.title } });
     this.store.appendLog(made.id, { kind: 'status', text: `Plan ${path.basename(f)}, phase ${phase.n}: ${phase.name}` });
     if (fromS) this.store.appendLog(fromS.id, { kind: 'status', text: `Phase ${phase.n} of ${path.basename(f)} started in S-${made.code}` });
-    return { sessionId: made.id, code: made.code };
+    return { sessionId: made.id, code: made.code, n: phase.n };
   }
 
   // Steps and context size (server/external.js transcriptSteps) for the long-session mark. Read while a turn runs at most
@@ -1418,7 +1464,8 @@ function describeOutcome(review, outcome) {
 
 // The brief of a plan's next phase (startPhase): where the plan is, which phase, and the last hand-in before it. Short on
 // purpose: the plan file holds the goal and what is done. In English, like every brief.
-function phaseBrief(file, plan, phase, last, review) {
+// `beside`: the phases at work at the same time.
+function phaseBrief(file, plan, phase, last, review, beside = []) {
   const size = { small: ' (small)', medium: ' (medium)', big: ' (big: split it into smaller phases in the plan first)' }[phase.size] || '';
   const out = [
     '# Plan phase',
@@ -1429,6 +1476,15 @@ function phaseBrief(file, plan, phase, last, review) {
     '',
     `Add your session code to the "Session:" (or "Sesi:") line under the phase heading, tick each item as soon as it is done, and hand in when the phase is done. Do not start the next phase.`,
   ];
+  if (beside.length) {
+    out.push('', '## At work at the same time', '', ...beside.map((p) => `- Phase ${p.n} "${p.name}": ${p.files?.length ? p.files.map((x) => `\`${x || '.'}\``).join(', ') : 'changes no files'}`), '',
+      'Those files are not yours: the rules for phases side by side are in your plan rules.');
+  }
+  const open = plan.phases.filter((p) => p !== phase && p.status !== 'done' && !beside.includes(p));
+  const bare = open.filter((p) => !p.after || !p.files);
+  if (open.length > 1 && bare.length) {
+    out.push('', `Phase${bare.length === 1 ? '' : 's'} ${bare.map((p) => p.n).join(', ')} of this plan do not say yet what they wait for or which files they change, so they can only run one after another. Before you hand in, add the "After:" and "Files:" lines under each of them (format in your plan rules), from what you saw in the code.`);
+  }
   if (review) {
     out.push('', `## Last hand-in of this plan: S-${last.code} "${review.title}"`, '', String(review.summary || '').trim());
     if (review.changes?.length) out.push('', 'Changes:', ...review.changes.slice(0, 30).map((c) => `- ${c.action} ${c.path}${c.note ? `: ${c.note}` : ''}`));

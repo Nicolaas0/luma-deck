@@ -648,7 +648,7 @@ route('GET', '/api/plans', () => {
 route('POST', '/api/plans/next', async ({ body }) => {
   const from = body.sessionId ? sessionOr404(body.sessionId) : null;
   const dir = from ? from.cwd : projectOr404(body.projectId).cwd;
-  return manager.startPhase({ dir, file: body.file, from: from?.id });
+  return manager.startPhases({ dir, file: body.file, from: from?.id, phases: body.phases });
 });
 // Map (server/sitemap.js): website maps kept under data/projects/<id>/maps; stage 1 loads a hand-made sample, no crawler yet.
 route('GET', '/api/projects/:id/maps', ({ params }) => ({ maps: listMaps(PROJECTS_DIR, projectOr404(params.id).id) }));

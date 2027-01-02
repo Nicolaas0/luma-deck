@@ -24,7 +24,7 @@ function planMembers() {
     else if (had.plan === plan && i >= 0 && !had.idx.includes(i)) had.idx.push(i);
   };
   // the plan a session was started for wins, then a phase that names it, then the plan it wrote
-  for (const s of S.sessions) { const p = s.plan && byFile.get(key(s.plan.file)); if (p) put(s, p, p.phases.findIndex((ph) => ph.n === s.plan.phase)); }
+  for (const s of S.sessions) { const p = s.plan && byFile.get(key(s.plan.file)); if (p) put(s, p, p.phases.findIndex((ph) => ph.n === s.plan.phase && (!ph.twin || !s.plan.name || s.plan.name === ph.name))); }
   for (const p of S.planIndex) p.phases.forEach((ph, i) => { for (const c of ph.sessions) if (byCode.has(c)) put(byCode.get(c), p, i); });
   for (const p of S.planIndex) for (const c of p.by) if (byCode.has(c)) put(byCode.get(c), p, -1);
   for (const m of at.values()) { m.idx.sort((a, b) => a - b); m.i = m.idx.find((i) => m.plan.phases[i].status !== 'done') ?? m.idx[0] ?? -1; }
@@ -90,8 +90,10 @@ function planGroupHtml(g, kids, unseen) {
       node: again ? '' : phaseNode(ph, t) }) };
   });
   // the phase that comes next, when no session has it yet: shown, not a button (starting one costs a session; the plan sidebar does it)
-  const nx = plan.phases.findIndex((ph, i) => ph.status === 'todo' && !rows.some((r) => r.i === i));
-  if (nx >= 0) {
+  // several when they can start together (planGo, ui/js/plans.js)
+  const todo = (i) => plan.phases[i].status === 'todo' && !rows.some((r) => r.i === i);
+  const first = plan.phases.findIndex((ph, i) => todo(i)), go = first >= 0 ? planGo(plan).go.filter(todo) : [];
+  for (const nx of go.length ? go : first >= 0 ? [first] : []) {
     const at = rows.findIndex((r) => r.i < nx), ph = plan.phases[nx];
     rows.splice(at < 0 ? rows.length : at, 0, { i: nx, h: `<div class="row crow next" title="Phase ${ph.n}: ${esc(ph.name)}\nNot started. Start it from the plan in a session's sidebar.">${phaseNode(ph, 'next')}<span class="ct">${esc(ph.name)}</span><span class="cm">next</span></div>` });
   }

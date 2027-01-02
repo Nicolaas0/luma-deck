@@ -78,6 +78,9 @@ export function snapshotBefore(dataDir, sessionId, rawPath, cwd) {
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index, null, 1));
 }
 
+// The files a session has changed or was about to (server/phase-locks.js, after a restart of Luma).
+export const changedBefore = (dataDir, sessionId) => Object.values(readIndex(beforeDir(dataDir, sessionId))).map((e) => e.path).filter(Boolean);
+
 // A session that goes on from another (runner.js continueInNew) starts with the other's before copies, so its hand-in
 // diff runs from where the work began. Copies inside data/, not of the owner's files.
 export function inheritBefore(dataDir, fromId, toId) {

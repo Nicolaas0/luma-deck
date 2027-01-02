@@ -2,7 +2,7 @@
    Read only here: the nakama writes and ticks the file. Shown three ways:
    - a chip in the session head ("Phase 3 · 2/5"), which opens and closes the plan sidebar;
    - the plan sidebar on the right of the session (owner's ask 2026-12-20, was a card above the map) and the button that
-     starts the next phase in a new session (POST /api/plans/next). Docked when the column is wide (open or shut is
+     starts the next phase, or several at once, each in a new session (POST /api/plans/next). Docked when the column is wide (open or shut is
      remembered, PREF.planFold); below SIDE_DOCK it slides over the log and opens only on a click;
    - the Plans node of a project in the Projects tree, every plan of its folder as a card.
    Both cards look the same, design 2 "Cincin" (design/plan-compact-2026-12-20, owner's pick): first the phases as rows,
@@ -51,7 +51,8 @@ function planRedraw() {
 
 const sameFile = (a, b) => String(a || '').toLowerCase().replace(/\//g, '\\') === String(b || '').toLowerCase().replace(/\//g, '\\');
 // A phase belongs to session `s` when the file names its code there, or when the button started `s` for it.
-const phaseHas = (plan, ph, s) => ph.sessions.includes(s.code) || (!!s.plan && sameFile(s.plan.file, plan.file) && s.plan.phase === ph.n);
+// The same test as worksPhase in server/plans.js; twin: two phases with one number (6 A, 6 B) are told apart by name.
+const phaseHas = (plan, ph, s) => ph.sessions.includes(s.code) || (!!s.plan && sameFile(s.plan.file, plan.file) && s.plan.phase === ph.n && (!ph.twin || !s.plan.name || s.plan.name === ph.name));
 // The plan a session works on: the one it was started for, one that names its code in a phase, or one it wrote ("Made by:").
 function planOfSession(s) {
   const list = (plansCached('session', s.id) || []).filter((p) => !p.error);
@@ -64,10 +65,21 @@ function phaseOfSession(plan, s) {
   if (!idx.length) return plan.current >= 0 ? plan.current : plan.phases.length - 1;
   return idx.find((i) => plan.phases[i].status !== 'done') ?? idx[idx.length - 1];
 }
-// A session of this phase that is still working, if any.
+// A session of this phase that is still working or waits for you, if any (stillOn in server/plans.js).
 function phaseRunner(plan, ph) {
-  return S.sessions.find((x) => LIVE.includes(x.status) && (ph.sessions.includes(x.code) || (x.plan && sameFile(x.plan.file, plan.file) && x.plan.phase === ph.n)));
+  return S.sessions.find((x) => (LIVE.includes(x.status) || (x.status === 'detached' && x.pendingReviewId)) && phaseHas(plan, ph, x));
 }
+// The phases that can start now, all of them at once: the same rule as phasesToStart in server/plans.js, which has the last word.
+// A phase from a server before it (no `needs`) comes after every phase before it and runs alone.
+function planGo(plan, live = new Set(plan.phases.flatMap((ph, i) => (phaseRunner(plan, ph) ? [i] : [])))) {
+  const picks = [];
+  plan.phases.forEach((ph, i) => {
+    if (ph.status === 'done' || live.has(i) || !(ph.needs || [...Array(i).keys()]).every((j) => plan.phases[j].status === 'done' && !live.has(j))) return;
+    if ([...live, ...picks].every((j) => ph.apart?.includes(j))) picks.push(i);
+  });
+  return { live: [...live], go: picks.length || live.size || plan.current < 0 ? picks : [plan.current] };
+}
+const planAnd = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : String(list[0] ?? ''));
 
 // ---- drawing --------------------------------------------------------------------------------------------------------------
 const planPct = (d, t) => (t ? Math.round((d / t) * 100) : 0);
@@ -94,21 +106,34 @@ function planPhaseView(plan, i, o) {
   const ph = plan.phases[i], run = phaseRunner(plan, ph);
   const ses = ph.sessions.map((c) => { const x = S.sessions.find((y) => y.code === c); return x ? `<a href="#" class="scode" data-pl-goto="${esc(x.id)}" title="${esc(x.title)}">S-${c}</a>` : `<span class="scode gone" title="Session not found">S-${c}</span>`; }).join('');
   return `<div class="pl-meta">${planRing(ph.done, ph.total, 16, { act: ph.status === 'active', run: !!run })}<span class="pl-rc">${ph.done}/${ph.total}</span>
-    ${ph.size ? `<span class="pl-size ${PLAN_SIZE[ph.size] || ''}">${esc(ph.size)}</span>` : ''}${i === o.mine && o.sid ? '<span class="pl-me">this session</span>' : ''}${ses}</div>
+    ${ph.size ? `<span class="pl-size ${PLAN_SIZE[ph.size] || ''}">${esc(ph.size)}</span>` : ''}${i === o.mine && o.sid ? '<span class="pl-me">this session</span>' : ''}${ses}</div>${planTouches(plan, ph)}
     ${planItems(ph, o.cwd)}`;
+}
+// What a phase waits for and changes, in one quiet line; the full list in the tooltip. Nothing when the plan does not say.
+function planTouches(plan, ph) {
+  const after = ph.after?.length && ph.needs ? `After phase ${planAnd(ph.needs.map((j) => plan.phases[j].n))}` : '';
+  const files = ph.files?.length ? `Changes ${ph.files.map((f) => f || 'the whole folder').join(', ')}` : '';
+  const t = [after, files].filter(Boolean).join(' · ');
+  return t ? `<p class="pl-touch" title="${esc([after, ph.files?.length ? `Changes:\n${ph.files.map((f) => f || 'the whole folder').join('\n')}` : ''].filter(Boolean).join('\n'))}">${esc(t)}</p>` : '';
 }
 function planItems(ph, cwd) {
   if (!ph.items.length) return `<p class="pl-none">No checklist items in this phase yet.</p>`;
   return `<ul class="pl-list">${ph.items.map((it) => `<li class="pl-it ${it.state}" style="--d:${it.depth}"><span class="pl-box" role="img" aria-label="${it.state === 'done' ? 'Done' : it.state === 'skip' ? 'Skipped' : 'Not done'}">${it.state === 'done' ? ico('check') : it.state === 'skip' ? ico('minus') : ''}</span><span class="pl-tx">${mdInline(it.text, cwd)}</span>${it.state === 'skip' ? '<span class="pl-skip">skipped</span>' : ''}</li>`).join('')}</ul>`;
 }
-// The next-phase button, or why there is none. `canStart`: the session the card sits in has settled (or no session: Projects).
-function planNext(plan, canStart) {
+// What runs, and under it the button for what can start, or why nothing can. o.canStart: the session the card sits in has settled, or
+// works a phase itself (then the phases decide); no session: Projects. Over the list of phases the button starts every phase
+// that can go; over one opened phase that can go, only that one.
+function planNext(plan, o) {
   if (plan.current < 0) return `<span class="pl-fin">${ico('checkcircle')}Every phase is done</span>`;
-  const ph = plan.phases[plan.current], run = phaseRunner(plan, ph);
-  if (run) return `<a href="#" class="pl-run" data-pl-goto="${esc(run.id)}"><span class="pl-spin"></span>Phase ${ph.n} is running in S-${run.code}</a>`;
-  if (!canStart) return `<span class="pl-wait">Phase ${ph.n} can start once this session has finished</span>`;
-  const again = ph.sessions.length || ph.done;
-  return `<button type="button" class="btn primary pl-btn" data-pl-next title="A new session of the aura who worked the plan last, with a short brief that points at this plan. It does not read the earlier conversations.">${ico('play')}${again ? 'Continue' : 'Start'} phase ${ph.n} in a new session</button>`;
+  const { live, go } = planGo(plan), pn = (i) => plan.phases[i].n;
+  const runs = live.map((i) => { const x = phaseRunner(plan, plan.phases[i]); return `<a href="#" class="pl-run" data-pl-goto="${esc(x.id)}"><span class="pl-spin"></span>Phase ${pn(i)} is running in S-${x.code}</a>`; }).join('');
+  if (!go.length) return runs || `<span class="pl-wait">No phase can start yet</span>`;
+  if (!o.canStart) return `${runs}<span class="pl-wait">Phase ${planAnd(go.map(pn))} can start once this session has finished</span>`;
+  const at = go.includes(o.pick) ? [o.pick] : go, ph = plan.phases[at[0]];
+  const label = at.length > 1 ? `Start ${at.length} phases together` : `${ph.sessions.length || ph.done ? 'Continue' : 'Start'} phase ${ph.n} ${live.length ? 'beside it' : 'in a new session'}`;
+  const tip = at.length > 1 ? `Phases ${planAnd(at.map(pn))} at the same time, each in its own session. They change different files, and Luma keeps them out of each other's.\nTo start only one, open that phase first.`
+    : 'A new session of the aura who worked the plan last, with a short brief that points at this plan. It does not read the earlier conversations.';
+  return `${runs}<button type="button" class="btn primary pl-btn" data-pl-next="${at.join(',')}" title="${esc(tip)}">${ico('play')}${label}</button>`;
 }
 // The phase a card shows open: PLAN_PICK when it still names a phase of the plan, else -1 (the list of phases).
 const planPick = (plan) => { const i = PLAN_PICK[plan.file]; return Number.isInteger(i) && i >= 0 && i < (plan.phases?.length || 0) ? i : -1; };
@@ -138,7 +163,7 @@ function planCardHtml(plan, o) {
     : ph ? planPhaseView(plan, i, o) : planPhases(plan, o.mine);
   return `<div class="pl-card${side ? ' side' : ''}${plan.status === 'done' ? ' done' : ''}" data-file="${esc(plan.file)}">${head}
     <div class="pl-body">${body}</div>
-    <div class="pl-foot"><button type="button" class="btn quiet pl-btn" data-pl-open title="${esc(plan.file)}">${ico('file')}<span class="mono">plans/${esc(plan.name)}</span></button><span class="pl-sp"></span>${plan.phases.length ? planNext(plan, o.canStart) : ''}</div>
+    <div class="pl-foot"><button type="button" class="btn quiet pl-btn" data-pl-open title="${esc(plan.file)}">${ico('file')}<span class="mono">plans/${esc(plan.name)}</span></button><span class="pl-sp"></span><div class="pl-go">${plan.phases.length ? planNext(plan, o) : ''}</div></div>
   </div>`;
 }
 
@@ -169,8 +194,9 @@ async function planClick(ev, get, redraw) {
   if (t.hasAttribute('data-pl-next')) {
     busy(t, true);
     try {
-      const r = await api('POST', '/api/plans/next', { file: ctx.plan.file, ...(ctx.sid ? { sessionId: ctx.sid } : { projectId: ctx.pid }) });
-      toast(`Phase started in S-${r.code}`);
+      const r = await api('POST', '/api/plans/next', { file: ctx.plan.file, phases: t.dataset.plNext.split(',').map(Number), ...(ctx.sid ? { sessionId: ctx.sid } : { projectId: ctx.pid }) });
+      const on = r.started || [r], left = r.skipped || [];
+      toast(`${on.length > 1 ? `Phases ${planAnd(on.map((x) => x.n))} started in ${planAnd(on.map((x) => `S-${x.code}`))}` : `Phase started in S-${r.code}`}${left.length ? `. Not started: ${left.map((x) => x.why).join('; ')}` : ''}`, left.length > 0);
       if (r.sessionId) { if (S.view !== 'sessions') showView('sessions'); selectSession(r.sessionId); }
     } catch (e) { toast(e.message, true); busy(t, false); }
     return true;
@@ -233,7 +259,7 @@ function renderPlan(s) {
   const plan = planOfSession(s);
   let h = '';
   if (plan) {
-    h = planCardHtml(plan, { pick: planPick(plan), mine: phaseOfSession(plan, s), cwd: s.cwd, canStart: !LIVE.includes(s.status), head: 'side', sid: s.id });
+    h = planCardHtml(plan, { pick: planPick(plan), mine: phaseOfSession(plan, s), cwd: s.cwd, canStart: !LIVE.includes(s.status) || plan.phases.some((ph) => phaseHas(plan, ph, s)), head: 'side', sid: s.id });
   }
   el._plan = plan;
   if (el._h === h) { sideSync(); return; }

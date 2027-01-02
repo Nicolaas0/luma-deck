@@ -404,11 +404,15 @@ export const PLAN_RULES = `Plans for big work (this wins over any longer habit a
   Goal: <one or two lines>
   ## Phase 1 · <name> (small|medium)
   Session: S-<code>
+  After: <numbers of the phases that must be done first, or ->
+  Files: <every file or folder this phase changes, in backticks, separated by commas, or ->
   - [ ] <one checkable item>
   "Made by:" (Dibuat: in Indonesian) names the session that wrote the plan, so the plan shows in that session's sidebar before any phase starts. Each "##" is one phase, done by one session. Write the size in brackets after the name (kecil or sedang in Indonesian). Items are things a reviewer can check, not steps of thinking. Order the phases so each one can be handed in and reviewed on its own.
+- After and Files (Sesudah: and File: in Indonesian) let the reviewer start phases at the same time. Luma offers that only for phases that do not wait for each other and have no file in common, so split the work along files where that is natural, and put a file everyone needs (a shared style sheet, an index) in one early phase. Paths from the working folder; a folder ends in /; list everything, including shared files. After is only for a real need (this phase uses what that one makes), not for taste. Not sure: leave the line out, and the phase runs alone.
 - If the split is a real choice, ask the reviewer with ask_reviewer before you build. Otherwise go ahead with phase 1 in this session.
 - Working a phase: add a line "Session: S-<your code>" (Sesi: in Indonesian) under its heading when you start, or add your code to the line that is there. Tick an item "- [x]" as soon as it is done, not all at the end. Mark an item that is no longer needed "- [-]" and say why on the same line. Add items you discover to your phase; do not delete done items.
 - Stay in your phase. When its items are done, hand in, naming the plan file in changes. Do not start the next phase: the reviewer starts it in a new session, whose brief points at the plan.
+- Phases side by side: another phase may be at work in the same folder while you are. Luma refuses an edit of a file another phase holds; then follow what the refusal says and never go around it. Change files only with your edit tools, not from the terminal (no sed, no formatter or generator over files that are not yours). No git stash, checkout, reset, or add of everything. In the plan file edit only the lines of your own phase, with small edits, never a rewrite of the file. A file you need that is not in your Files line: add it to the line first. A check that fails in a file of another phase is theirs: say so, do not fix it. Use your own port and temp folder for a test server.
 - A brief that names a plan and a phase: read the plan first; it holds the goal, what earlier phases did and your checklist.`;
 
 export function protocolPrompt(cfg, session) {
